@@ -578,6 +578,85 @@ Definition fxmss_pubkey_from_sig (leaf_index : UInt64) (leaf_height : UInt8)
     else None
   else None.
 
+(*  FORS algorithms  *)
+
+Definition fors_sk_gen (sk_seed pk_seed : Bytes 16) (layer : UInt8)
+    (tree_address : UInt64) (keypair_index node_index : UInt32) : Bytes 16 :=
+  PRF pk_seed sk_seed (ForsPrf layer tree_address keypair_index node_index).
+
+(* As in XMSS, the height bounds recursion and child coordinates are checked. *)
+Fixpoint fors_node_at (fuel : nat) (sk_seed : Bytes 16) (node_index node_height : UInt32)
+    (pk_seed : Bytes 16) (layer : UInt8) (tree_address : UInt64)
+    (keypair_index : UInt32) : option (Bytes 16) :=
+  if fuel is fuel'.+1 then
+    let height := Z.to_nat (wunsigned node_height) in
+    if height == 0 then
+      let preimage := fors_sk_gen sk_seed pk_seed layer tree_address keypair_index node_index in
+      let leaf := ForsTree layer tree_address keypair_index (uint U32 0) node_index in
+      Some (F pk_seed leaf preimage)
+    else
+      let lchild_index := Z.mul 2 (wunsigned node_index) in
+      if Z.ltb (Z.add lchild_index 1) (Z.pow 2 32) then
+        let child_height := uint U32 (height - 1) in
+        if fors_node_at fuel' sk_seed (wrepr U32 lchild_index) child_height
+             pk_seed layer tree_address keypair_index is Some lchild then
+          if fors_node_at fuel' sk_seed (wrepr U32 (Z.add lchild_index 1)) child_height
+               pk_seed layer tree_address keypair_index is Some rchild then
+            Some (H pk_seed (ForsTree layer tree_address keypair_index node_height node_index)
+              [tuple of lchild ++ rchild])
+          else None
+        else None
+      else None
+  else None.
+
+Definition fors_node (sk_seed : Bytes 16) (node_index node_height : UInt32)
+    (pk_seed : Bytes 16) (layer : UInt8) (tree_address : UInt64)
+    (keypair_index : UInt32) : option (Bytes 16) :=
+  fors_node_at (Z.to_nat (wunsigned node_height)).+1
+    sk_seed node_index node_height pk_seed layer tree_address keypair_index.
+
+(* The nested folds append a secret and one sibling per height for each tree. *)
+Definition fors_sign (message_digest : Bytes FORS_DIGEST_SIZE) (sk_seed pk_seed : Bytes 16)
+    (layer : UInt8) (tree_address : UInt64) (keypair_index : UInt32)
+    : option (Bytes FORS_SIGNATURE_SIZE) :=
+  let index_set := base_2b message_digest SPHX_FORS_HEIGHT SPHX_FORS_COUNT in
+  if foldl (fun sig i =>
+      if sig is Some sig then
+        let tree_index := i * 2 ^ SPHX_FORS_HEIGHT + nth 0 index_set i in
+        let sig := sig ++ fors_sk_gen sk_seed pk_seed layer tree_address keypair_index (uint U32 tree_index) in
+        foldl (fun sig j =>
+          if sig is Some sig then
+            let sibling_index := Z.lxor (Z.div (Z.of_nat tree_index) (Z.pow 2 (Z.of_nat j))) 1 in
+            if fors_node sk_seed (wrepr U32 sibling_index) (uint U32 j)
+                 pk_seed layer tree_address keypair_index is Some sibling then
+              Some (sig ++ sibling)
+            else None
+          else None) (Some sig) (iota 0 SPHX_FORS_HEIGHT)
+      else None) (Some [::]) (iota 0 SPHX_FORS_COUNT) is Some sig then
+    Some (slice sig 0 FORS_SIGNATURE_SIZE)
+  else None.
+
+Definition fors_pubkey_from_sig (signature : Bytes FORS_SIGNATURE_SIZE)
+    (message_digest : Bytes FORS_DIGEST_SIZE) (pk_seed : Bytes 16)
+    (layer : UInt8) (tree_address : UInt64) (keypair_index : UInt32) : Bytes 16 :=
+  let index_set := base_2b message_digest SPHX_FORS_HEIGHT SPHX_FORS_COUNT in
+  let roots := foldl (fun roots i =>
+      let signature_offset := i * 16 * (SPHX_FORS_HEIGHT + 1) in
+      let preimage := slice signature signature_offset 16 in
+      let tree_index := i * 2 ^ SPHX_FORS_HEIGHT + nth 0 index_set i in
+      let leaf := ForsTree layer tree_address keypair_index (uint U32 0) (uint U32 tree_index) in
+      let node := F pk_seed leaf preimage in
+      let node := foldl (fun (node : Bytes 16) j =>
+          let parent := ForsTree layer tree_address keypair_index (uint U32 (j + 1))
+            (uint U32 (tree_index %/ 2 ^ (j + 1))) in
+          let sibling_offset := signature_offset + 16 * (j + 1) in
+          let sibling := slice signature sibling_offset 16 in
+          if (tree_index %/ 2 ^ j) %% 2 == 1 then
+            H pk_seed parent [tuple of sibling ++ node]
+          else H pk_seed parent [tuple of node ++ sibling]) node (iota 0 SPHX_FORS_HEIGHT) in
+      roots ++ node) [::] (iota 0 SPHX_FORS_COUNT) in
+  T_k pk_seed (ForsRoots layer tree_address keypair_index) (slice roots 0 (SPHX_FORS_COUNT * 16)).
+
 (*  SHRINCS stateful path  *)
 
 (* Stateful projection: the stateless root is supplied as
