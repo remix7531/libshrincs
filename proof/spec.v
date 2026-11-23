@@ -657,6 +657,58 @@ Definition fors_pubkey_from_sig (signature : Bytes FORS_SIGNATURE_SIZE)
       roots ++ node) [::] (iota 0 SPHX_FORS_COUNT) in
   T_k pk_seed (ForsRoots layer tree_address keypair_index) (slice roots 0 (SPHX_FORS_COUNT * 16)).
 
+(*  SLH-DSA algorithms  *)
+
+Definition slh_dsa_digest_message (R pk_seed sl_root : Bytes 16) (message : seq UInt8)
+    : Bytes FORS_DIGEST_SIZE * UInt64 * UInt32 :=
+  let digest := H_msg_sl R pk_seed sl_root message in
+  let fors_digest := slice digest 0 FORS_DIGEST_SIZE in
+  let tree_index_digest := slice digest FORS_DIGEST_SIZE SPHX_DIGEST_TREE_INDEX_SIZE in
+  let leaf_index_digest := slice digest (FORS_DIGEST_SIZE + SPHX_DIGEST_TREE_INDEX_SIZE)
+    SPHX_DIGEST_LEAF_INDEX_SIZE in
+  let tree_index := wrepr U64 (Z.modulo (wunsigned (int_from_bytes U64 tree_index_digest))
+    (Z.pow 2 (Z.of_nat SPHX_TREE_INDEX_BITS))) in
+  let leaf_index := wrepr U32 (Z.modulo (wunsigned (int_from_bytes U32 leaf_index_digest))
+    (Z.pow 2 (Z.of_nat SPHX_XMSS_HEIGHT))) in
+  (fors_digest, tree_index, leaf_index).
+
+Definition slh_dsa_sign (message ctx : seq UInt8) (sk_seed sk_prf pk_seed sl_root : Bytes 16)
+    (opt_rand : option (Bytes 16)) : option (Bytes SPHX_SIGNATURE_SIZE) :=
+  if size ctx <= 255 then
+    let contextualized_msg := int_to_bytes (uint U8 0) 1
+      ++ int_to_bytes (uint U8 (size ctx)) 1 ++ ctx ++ message in
+    let opt_rand := if opt_rand is Some rand then rand else pk_seed in
+    if PRF_msg_sl sk_prf opt_rand contextualized_msg is Some R then
+      let: (fors_digest, tree_index, leaf_index) :=
+        slh_dsa_digest_message R pk_seed sl_root contextualized_msg in
+      if fors_sign fors_digest sk_seed pk_seed (uint U8 0) tree_index leaf_index is Some fors_signature then
+        let fors_pubkey := fors_pubkey_from_sig fors_signature fors_digest pk_seed
+          (uint U8 0) tree_index leaf_index in
+        if hypertree_sign fors_pubkey sk_seed pk_seed tree_index leaf_index is Some hypertree_signature then
+          Some [tuple of R ++ fors_signature ++ hypertree_signature]
+        else None
+      else None
+    else None
+  else None.
+
+(* Check the SHA preimage domain before forming the digest. *)
+Definition slh_dsa_verify (message signature ctx : seq UInt8) (pk_seed sl_root : Bytes 16) : bool :=
+  if size ctx <= 255 then
+    let contextualized_msg := int_to_bytes (uint U8 0) 1
+      ++ int_to_bytes (uint U8 (size ctx)) 1 ++ ctx ++ message in
+    if (size signature == SPHX_SIGNATURE_SIZE) &&
+       Z.leb (Z.of_nat (size contextualized_msg)) (Z.sub (Z.pow 2 61) 49) then
+      let R := slice signature 0 16 in
+      let fors_signature := slice signature 16 FORS_SIGNATURE_SIZE in
+      let hypertree_signature := slice signature (16 + FORS_SIGNATURE_SIZE) HYPERTREE_SIGNATURE_SIZE in
+      let: (fors_digest, tree_index, leaf_index) :=
+        slh_dsa_digest_message R pk_seed sl_root contextualized_msg in
+      let fors_pubkey := fors_pubkey_from_sig fors_signature fors_digest pk_seed
+        (uint U8 0) tree_index leaf_index in
+      hypertree_verify fors_pubkey hypertree_signature pk_seed tree_index leaf_index sl_root
+    else false
+  else false.
+
 (*  SHRINCS stateful path  *)
 
 (* Stateful projection: the stateless root is supplied as
