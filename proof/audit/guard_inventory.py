@@ -53,7 +53,7 @@ def main():
     checks = {}
     for _modules, _sections, command in commands(guards):
         match = re.fullmatch(r'Check\s+\(@?(Shrincs\.internal\.ssprove\.'
-                             r'(?:lib|fxmss|wots)\.guard\.[\w.\']+)\s*:\s*(.+)\)',
+                             r'\w+\.guard\.[\w.\']+)\s*:\s*(.+)\)',
                              command)
         if match:
             checks[match[1]] = match[2]

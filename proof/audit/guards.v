@@ -3176,7 +3176,7 @@ Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_attempt_replay :
 Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_forge_no_setup :
   forall (hedged : bool) (q_s q_h : nat)
     (candidate : shrincs_message × shrincs_signature) (answer : bool),
-  AdvOf (shrincs_eucma_game hedged q_s q_h)
+  AdvOf (Shrincs.schemes.shrincs_eucma_game hedged q_s q_h)
     (guard_calls (path_rom.FORGE, (shrincs_message × shrincs_signature, 'bool))
       candidate 1 answer) = 0%R).
 
@@ -3184,7 +3184,7 @@ Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_advantage_succes
   forall (hedged : bool) (q_s q_h : nat) (LA : Locations)
     (c : raw_code (shrincs_message × shrincs_signature))
     (vc : ValidCode LA (path_rom.I_EUCMA_prefix (shrincs_rom_scheme hedged)) c),
-  AdvOf (shrincs_eucma_game hedged q_s q_h) (shrincs_forger hedged LA c vc) =
+  AdvOf (Shrincs.schemes.shrincs_eucma_game hedged q_s q_h) (shrincs_forger hedged LA c vc) =
   Pr' (shrincs_forger hedged LA c vc ∘ shrincs_eucma_game hedged q_s q_h true)%sep true).
 
 Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_stateful_prepare :
