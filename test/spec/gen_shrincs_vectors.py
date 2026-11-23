@@ -9,7 +9,10 @@
 #     python3 test/spec/gen_shrincs_vectors.py --shrincs-bip ../shrincs-bip \
 #         -o test/spec/vectors/shrincs.kat --timings /tmp/shrincs-timings.tsv
 #
-# Timings go to a separate file (or stderr), keeping the KAT byte-reproducible.
+# To measure all candidates, add --include-slow and write to a separate file
+# such as /tmp/shrincs-all.kat. Full tree signing, key generation and additional
+# full-length stateless rejection cases exceed the default kernel suite's time
+# budget. Timings stay separate from the KAT.
 # Official CSVs are regenerated and checked against their committed SHA256s.
 
 import argparse
@@ -83,13 +86,30 @@ def flipped(value, offset):
     return bytes(result)
 
 
-def generate(s, rows, official_times):
-    w, timings = Writer(), []
+def generate(s, rows, official_times, include_slow=False):
+    checks, timings = [], []
 
     def record(label, function, fields, output, seconds):
-        w.lines.append(f"# {w.count + 1:03d}: {label}")
-        w.case(function, fields, output)
-        timings.append((w.count, function, seconds, label))
+        values = dict(fields)
+        costly = function in {"shrincs_keygen", "shrincs_sign", "fors_sign", "xmss_sign", "xmss_node"}
+        if function == "slh_dsa_verify":
+            costly = (not output and len(values["signature"]) == s.SPHX_SIGNATURE_SIZE
+                      and label != "SLH-DSA: wrong message")
+        if function == "shrincs_verify":
+            costly = (not output and len(values["signature"]) == s.SHRINCS_SL_SIGNATURE_SIZE
+                      and values["signature"][0] == 255 and label != "stateless: wrong message")
+        # The stateful cases below already have dedicated FXMSS kernel checks;
+        # the additional randomized signature needs another full stateless verification.
+        costly |= label in {
+            "official signatures_valid.csv row 3", "official signatures_valid.csv row 4",
+            "stateful: flipped WOTS", "stateful: flipped authentication path",
+            "stateless signature with context and explicit randomness",
+            "SLH-DSA with context and explicit randomness",
+        }
+        if costly and not include_slow:
+            return output
+        checks.append((label, function, fields, output))
+        timings.append((len(checks), function, seconds, label))
         return output
 
     def case(label, function, fields, expected=None):
@@ -215,6 +235,27 @@ def generate(s, rows, official_times):
     case("XMSS recovery", "xmss_pubkey_from_sig",
          [("keypair_index", 511), ("signature", xsig), ("message", msg),
           ("pk_seed", pk_seed)] + anchor[:2], root)
+    # The full stateless verifier reduces to exactly the corresponding SLH-DSA
+    # check. Name that case so the kernel reuses its proved result; the conversion
+    # check still validates the indicator, root binding, context and arguments.
+    raw_checks = {}
+    for number, (_, function, fields, output) in enumerate(checks, 1):
+        if function == "slh_dsa_verify":
+            raw_checks[tuple(value for _, value in fields)] = (number, output)
+    w = Writer()
+    for label, function, fields, output in checks:
+        if function == "shrincs_verify":
+            values = dict(fields)
+            signature, pk = values["signature"], values["pubkey"]
+            if signature[:1] == b"\xff":
+                raw = (pk[32:] + values["message"], signature[1:], values["ctx"], pk[:16], pk[16:32])
+                if raw in raw_checks:
+                    number, raw_output = raw_checks[raw]
+                    if raw_output != output:
+                        raise ValueError(f"{label}: composed and raw reference results differ")
+                    fields = fields + [("slh_dsa_case", number)]
+        w.lines.append(f"# {w.count + 1:03d}: {label}")
+        w.case(function, fields, output)
     return w, timings
 
 
@@ -222,16 +263,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--shrincs-bip", default="../shrincs-bip")
     parser.add_argument("-o", "--out", required=True)
+    parser.add_argument("--include-slow", action="store_true",
+                        help="include expensive candidates omitted from the default kernel suite")
     parser.add_argument("--timings", help="write per-case Python wall times as TSV")
     args = parser.parse_args()
     repository = Path(args.shrincs_bip).resolve()
     with tempfile.TemporaryDirectory(prefix="shrincs-vectors-") as directory:
         s, rows, fingerprints, official_times = load_official(repository, Path(directory))
-        writer, timings = generate(s, rows, official_times)
+        writer, timings = generate(s, rows, official_times, args.include_slow)
     header = ["# Stateless and full SHRINCS reference vectors for libshrincs.",
               f"# shrincs-bip {PINNED_COMMIT}; generated from local committed sources.",
               *fingerprints,
-              "# Keygen output is seckey : pubkey; optional arguments use none.", ""]
+              "# Keygen output is seckey : pubkey; optional arguments use none.",
+              "# slh_dsa_case names the identical raw-verifier check for kernel proof reuse.", ""]
     Path(args.out).write_text("\n".join(header + writer.lines))
     timing_text = "case\tfunction\tpython_seconds\tlabel\n" + "".join(
         f"{number:03d}\t{function}\t{seconds:.6f}\t{label}\n"

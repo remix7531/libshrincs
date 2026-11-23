@@ -1,4 +1,4 @@
-# Turn test/spec/vectors/wots_c.kat into one Rocq file per case.
+# Turn a specification KAT into one Rocq file per case.
 #
 #   awk -v out=DIRECTORY -f kat_to_v.awk wots_c.kat
 #
@@ -24,7 +24,16 @@ function bytes(hex,    list, position) {
   list = ""
   for (position = 1; position < length(hex); position += 2)
     list = list (position > 1 ? "; " : "") strtonum("0x" substr(hex, position, 2))
-  return "[:: " list "]"
+  list = "[:: " list "]"
+  if (share_bytes) {
+    if (!(hex in byte_name)) {
+      byte_count++
+      byte_name[hex] = "input_" byte_count
+      byte_value[byte_count] = list
+    }
+    return byte_name[hex]
+  }
+  return list
 }
 
 function fixed(name, size) { return "(fixed " size " " bytes(need(name)) ")" }
@@ -81,6 +90,12 @@ function boolean(name,    value) {
 function anchor() { return word("U8", "node_height") " " word("U64", "node_index") }
 function shape() { return boolean("tree_balanced") " " word("U8", "tree_depth") }
 
+function sl_tree() { return word("U8", "layer") " " word("U64", "tree_address") }
+function sl_anchor() { return sl_tree() " " word("U32", "keypair_index") }
+function optional_randomness() {
+  return need("opt_rand") == "none" ? "None" : "(Some " fixed_checked("opt_rand", 16) ")"
+}
+
 # The result as an option of bytes: the comparison's two sides.
 function optional_bytes(call,    output) {
   output = need("output")
@@ -129,14 +144,61 @@ function statement(    f, output, parts) {
     if (split(output, parts, " : ") != 3 || parts[1] != "none") fail("not a final consumption result: " output)
     return "shrincs_sf_consume " fixed_checked("structure", 2) " " state() " == (None, Some (wrepr U64 " znumber(parts[2]) ", wrepr U8 " znumber(parts[3]) "))"
   }
+  if (f == "shrincs_verify")
+    return "shrincs_verify (free " bytes(need("message")) ") (free " bytes(need("signature")) ") (free " bytes(need("ctx")) ") " fixed_checked("pubkey", 48) " == " boolean("output")
+  if (f == "slh_dsa_verify")
+    return "slh_dsa_verify (free " bytes(need("message")) ") (free " bytes(need("signature")) ") (free " bytes(need("ctx")) ") " fixed_checked("pk_seed", 16) " " fixed_checked("sl_root", 16) " == " boolean("output")
+  if (f == "shrincs_sign")
+    return optional_sequence("shrincs_sign (free " bytes(need("message")) ") (free " bytes(need("ctx")) ") " fixed_checked("seckey", 82) " " state() " " optional_randomness())
+  if (f == "shrincs_keygen") {
+    if (split(output, parts, " : ") != 2 || length(parts[1]) != 164 || length(parts[2]) != 96)
+      fail("not an 82-byte secret and 48-byte public key pair: " output)
+    return "omap keypair_bytes_of (shrincs_keygen " fixed_checked("seed", 48) " " fixed_checked("sf_structure", 2) ") == Some (" bytes(parts[1]) ", " bytes(parts[2]) ")"
+  }
+  if (f == "wots_tw_message_to_indexes")
+    return "wots_tw_message_to_indexes " fixed_checked("message", 16) " == " numbers(output)
+  if (f == "wots_tw_chain_iter")
+    return "bytes_of (wots_tw_chain_iter " fixed_checked("node", 16) " " natural("start") " " natural("stop") " " fixed_checked("pk_seed", 16) " " sl_anchor() " " word("U32", "chain_index") ") == " bytes(output)
+  if (f == "wots_tw_pubkey_gen")
+    return "bytes_of (wots_tw_pubkey_gen " fixed_checked("sk_seed", 16) " " fixed_checked("pk_seed", 16) " " sl_anchor() ") == " bytes(output)
+  if (f == "wots_tw_sign")
+    return "bytes_of (wots_tw_sign " fixed_checked("message", 16) " " fixed_checked("sk_seed", 16) " " fixed_checked("pk_seed", 16) " " sl_anchor() ") == " bytes(output)
+  # Fixed signature widths are the pinned parameter sizes; verifier envelopes above stay variable.
+  if (f == "wots_tw_pubkey_from_sig")
+    return "bytes_of (wots_tw_pubkey_from_sig " fixed_checked("signature", 560) " " fixed_checked("message", 16) " " fixed_checked("pk_seed", 16) " " sl_anchor() ") == " bytes(output)
+  if (f == "fors_sk_gen")
+    return "bytes_of (fors_sk_gen " fixed_checked("sk_seed", 16) " " fixed_checked("pk_seed", 16) " " sl_anchor() " " word("U32", "node_index") ") == " bytes(output)
+  if (f == "fors_node" || f == "xmss_node")
+    return optional_bytes(f " " fixed_checked("sk_seed", 16) " " word("U32", "node_index") " " word("U32", "node_height") " " fixed_checked("pk_seed", 16) " " (f == "fors_node" ? sl_anchor() : sl_tree()))
+  if (f == "fors_sign")
+    return optional_bytes("fors_sign " fixed_checked("message_digest", 17) " " fixed_checked("sk_seed", 16) " " fixed_checked("pk_seed", 16) " " sl_anchor())
+  if (f == "fors_pubkey_from_sig")
+    return "bytes_of (fors_pubkey_from_sig " fixed_checked("signature", 2240) " " fixed_checked("message_digest", 17) " " fixed_checked("pk_seed", 16) " " sl_anchor() ") == " bytes(output)
+  if (f == "xmss_sign")
+    return optional_bytes("xmss_sign " fixed_checked("message", 16) " " fixed_checked("sk_seed", 16) " " word("U32", "keypair_index") " " fixed_checked("pk_seed", 16) " " sl_tree())
+  if (f == "xmss_pubkey_from_sig")
+    return "bytes_of (xmss_pubkey_from_sig " word("U32", "keypair_index") " " fixed_checked("signature", 704) " " fixed_checked("message", 16) " " fixed_checked("pk_seed", 16) " " sl_tree() ") == " bytes(output)
   fail("unknown function " f)
 }
 
-function emit(    file, name) {
+function emit(    file, name, formula, i, reference) {
   if (!("function" in field)) return
   cases++
   name = sprintf("case_%03d", cases)
   file = out "/" name ".v"
+  # Share large literals before unfolding the stateless verifier. Otherwise
+  # substituting its signature duplicates thousands of byte constructors.
+  share_bytes = field["function"] ~ /^(shrincs_(verify|sign|keygen)$|slh_dsa_|wots_tw_|fors_|xmss_)/
+  byte_count = 0
+  delete byte_name
+  delete byte_value
+  formula = statement()
+  if ("slh_dsa_case" in field) {
+    if (field["function"] != "shrincs_verify" || substr(need("signature"), 1, 2) != "ff")
+      fail("slh_dsa_case requires a stateless SHRINCS envelope")
+    reference = natural("slh_dsa_case")
+    if (reference == 0 || reference == cases) fail("invalid raw-verifier case reference")
+  }
   print "(* Generated from " FILENAME " by test/spec/kat_to_v.awk: " field["function"] ". *)" > file
   print "From Stdlib Require Import BinInt." > file
   if (field["function"] ~ /^shrincs_/)
@@ -148,10 +210,18 @@ function emit(    file, name) {
   if (field["function"] == "shrincs_sf_consume")
     print "From Shrincs Require Import schemes." > file
   print "From SpecTest Require Import harness." > file
+  if (reference)
+    print "From ShrincsSpecTest Require Import " sprintf("case_%03d", reference) "." > file
   print "" > file
+  for (i = 1; i <= byte_count; i++)
+    print "Definition input_" i " : seq nat := " byte_value[i] "." > file
+  if (byte_count) print "" > file
   print "Example " name " :" > file
-  print "  (" statement() ") = true." > file
-  print "Proof. run. Qed." > file
+  print "  (" formula ") = true." > file
+  if (reference)
+    print "Proof. run_stateless ShrincsSpecTest." sprintf("case_%03d.case_%03d", reference, reference) ". Qed." > file
+  else
+    print "Proof. run. Qed." > file
   close(file)
   delete field
 }
