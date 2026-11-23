@@ -957,3 +957,200 @@ Defined.
 
 End Experiment.
 End stateful_rom.
+
+Module path_rom.
+
+Import PackageNotation.
+#[local] Close Scope Z_scope.
+#[local] Open Scope package_scope.
+#[local] Open Scope sep_scope.
+
+(** Signing requests select a path, but freshness is over messages alone.
+   Every admitted signing attempt is logged, including failures. Preparation
+   returns persistent successor state separately from the optional signature.
+   A single shared table supplies the ROM to signing, verification and external
+   queries. The terminal verifier executes identically in both experiments
+   before the real/ideal bit gates its verdict. Preparation contains no heap
+   access and must not compute an uncharged random-oracle digest. *)
+Record path_rom_scheme := {
+  ps_Sk : choice_type;
+  ps_Pk : choice_type;
+  ps_Setup : choice_type;
+  ps_Msg : choice_type;
+  ps_Sig : choice_type;
+  ps_Aux : choice_type;
+  ps_Hin : choice_type;
+  ps_Hout : choice_type;
+  ps_setup_valid : ps_Setup -> bool;
+  ps_message_valid : ps_Msg -> bool;
+  ps_hash_valid : ps_Hin -> bool;
+  ps_keygen : ps_Setup -> dist (ps_Sk × ps_Pk);
+  ps_digest : dist ps_Hout;
+  ps_sign_prepare : ps_Sk -> ps_Msg -> bool ->
+    dist (ps_Sk × ('option ps_Hin × ps_Aux));
+  ps_sign_finish : ps_Aux -> option ps_Hout -> option ps_Sig;
+  ps_verify_query : ps_Pk -> ps_Msg -> ps_Sig -> option ps_Hin;
+  ps_verify_finish : ps_Pk -> ps_Msg -> ps_Sig -> option ps_Hout -> bool
+}.
+
+Definition GEN : nat := 3000.
+Definition SIGN : nat := 3001.
+Definition HASH : nat := 3002.
+Definition FORGE : nat := 3003.
+Definition ps_scnt_loc := mkloc 3002 (0 : nat).
+Definition ps_hcnt_loc := mkloc 3003 (0 : nat).
+Definition ps_done_loc := mkloc 3004 false.
+
+Section Experiment.
+Context (S : path_rom_scheme).
+
+Definition ps_st_loc := mkloc 3000 (None : option (ps_Sk S × ps_Pk S)).
+Definition ps_log_loc := mkloc 3001 ([::] : seq (ps_Msg S)).
+Definition ps_rom_loc :=
+  mkloc 3005 (emptym : chMap (ps_Hin S) (ps_Hout S)).
+Definition ps_locations : Locations :=
+  [fmap ps_st_loc; ps_log_loc; ps_scnt_loc; ps_hcnt_loc;
+    ps_done_loc; ps_rom_loc].
+
+Definition I_EUCMA_prefix :=
+  [interface
+    [ GEN ] : { ps_Setup S ~> ps_Pk S };
+    [ SIGN ] : { ps_Msg S × 'bool ~> 'option (ps_Sig S) };
+    [ HASH ] : { ps_Hin S ~> 'option (ps_Hout S) }
+  ].
+Definition I_EUCMA :=
+  [interface
+    [ GEN ] : { ps_Setup S ~> ps_Pk S };
+    [ SIGN ] : { ps_Msg S × 'bool ~> 'option (ps_Sig S) };
+    [ HASH ] : { ps_Hin S ~> 'option (ps_Hout S) };
+    [ FORGE ] : { ps_Msg S × ps_Sig S ~> 'bool }
+  ].
+
+Definition shared_lookup (x : ps_Hin S) : raw_code (ps_Hout S) :=
+  table ← get ps_rom_loc ;;
+  match getm table x with
+  | Some md => ret md
+  | None =>
+      md ← ps_digest S ;;
+      #put ps_rom_loc := setm table x md ;;
+      ret md
+  end.
+
+Definition optional_lookup (x : option (ps_Hin S)) :
+    raw_code ('option (ps_Hout S)) :=
+  match x with
+  | None => ret None
+  | Some x => md ← shared_lookup x ;; ret (Some md)
+  end.
+
+Definition gen_body (sp : ps_Setup S) : raw_code (ps_Pk S) :=
+  #assert ps_setup_valid S sp ;;
+  st ← get ps_st_loc ;;
+  #assert ~~ isSome st ;;
+  done ← get ps_done_loc ;;
+  #assert ~~ done ;;
+  '(sk, pk) ← ps_keygen S sp ;;
+  #put ps_st_loc := Some (sk, pk) ;;
+  ret pk.
+
+(* Every admitted signing query is logged before validity or success is known,
+   so a forgery on an attempted message never counts. *)
+Definition sign_body (q_s : nat) (q : ps_Msg S × 'bool) :
+    raw_code ('option (ps_Sig S)) :=
+  st ← getSome ps_st_loc ;;
+  done ← get ps_done_loc ;;
+  #assert ~~ done ;;
+  count ← get ps_scnt_loc ;;
+  #assert (count < q_s) ;;
+  #put ps_scnt_loc := count.+1 ;;
+  log ← get ps_log_loc ;;
+  #put ps_log_loc := q.1 :: log ;;
+  if ps_message_valid S q.1 then
+    '(sk', (query, aux)) ← ps_sign_prepare S st.1 q.1 q.2 ;;
+    #put ps_st_loc := Some (sk', st.2) ;;
+    md ← optional_lookup query ;;
+    ret (ps_sign_finish S aux md)
+  else ret None.
+
+(* Only external calls spend q_h; repeats and domain refusals spend a slot. *)
+Definition hash_body (q_h : nat) (x : ps_Hin S) :
+    raw_code ('option (ps_Hout S)) :=
+  done ← get ps_done_loc ;;
+  #assert ~~ done ;;
+  count ← get ps_hcnt_loc ;;
+  #assert (count < q_h) ;;
+  #put ps_hcnt_loc := count.+1 ;;
+  if ps_hash_valid S x then
+    md ← shared_lookup x ;;
+    ret (Some md)
+  else ret None.
+
+Definition check_body (candidate : ps_Msg S × ps_Sig S) : raw_code 'bool :=
+  st ← getSome ps_st_loc ;;
+  done ← get ps_done_loc ;;
+  #assert ~~ done ;;
+  #put ps_done_loc := true ;;
+  log ← get ps_log_loc ;;
+  if ps_message_valid S candidate.1 then
+    md ← optional_lookup
+      (ps_verify_query S st.2 candidate.1 candidate.2) ;;
+    ret (ps_verify_finish S st.2 candidate.1 candidate.2 md &&
+         (candidate.1 \notin log))
+  else ret false.
+
+(* Every read, parse and potentially partial sampler is common to both bits.
+   The terminal lookup is outside q_h, giving q_h + q_s + 1 total lookups. *)
+Definition forge_body (b : bool) (candidate : ps_Msg S × ps_Sig S) :
+    raw_code 'bool :=
+  verdict ← check_body candidate ;;
+  ret (b && verdict).
+
+Definition EUCMA_game (q_s q_h : nat) (b : bool) : game I_EUCMA.
+Proof.
+  notypeclasses refine [package ps_locations;
+    [ GEN ] : { ps_Setup S ~> ps_Pk S } (sp) { gen_body sp };
+    [ SIGN ] : { ps_Msg S × 'bool ~> 'option (ps_Sig S) } (q) {
+      sign_body q_s q };
+    [ HASH ] : { ps_Hin S ~> 'option (ps_Hout S) } (x) {
+      hash_body q_h x };
+    [ FORGE ] : { ps_Msg S × ps_Sig S ~> 'bool } (c) {
+      forge_body b c }
+  ].
+  ssprove_valid.
+  all: unfold forge_body, check_body, hash_body, sign_body, gen_body,
+    optional_lookup, shared_lookup.
+  all: ssprove_valid.
+Defined.
+
+Definition measure (c : raw_code (ps_Msg S × ps_Sig S)) : raw_code 'bool :=
+  candidate ← c ;;
+  opr (mkopsig FORGE (ps_Msg S × ps_Sig S) 'bool) candidate
+    (fun b => ret b).
+
+Lemma prefix_sub : fsubmap I_EUCMA_prefix I_EUCMA.
+Proof.
+  apply fhas_fsubmap => kv hkv.
+  fmap_invert hkv; by fmap_solve.
+Qed.
+
+(* An EU-CMA adversary runs prefix code for its queries and returns one
+   candidate forgery, which exactly one terminal FORGE call judges. The
+   adversary cannot call FORGE itself or return its own success bit. *)
+Definition canonical_forger (LA : Locations)
+    (c : raw_code (ps_Msg S × ps_Sig S))
+    (vc : ValidCode LA I_EUCMA_prefix c) : package I_EUCMA A_export.
+Proof.
+  notypeclasses refine [package LA;
+    [ RUN.1 ] : { 'unit ~> 'bool } (_) { measure c }
+  ].
+  ssprove_valid.
+  unfold measure.
+  eapply valid_bind.
+  - exact: valid_injectMap c prefix_sub vc.
+  - move=> candidate.
+    apply: valid_opr => [|v]; first by fmap_solve.
+    exact: valid_ret.
+Defined.
+
+End Experiment.
+End path_rom.

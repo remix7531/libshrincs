@@ -372,3 +372,116 @@ Definition shrincs_khf_prf_msg : khf := {|
 
 Definition shrincs_prf_msg_game (q : nat) :=
   prf.PRF_game shrincs_khf_prf_msg q.
+
+(* ------------------------------------------------------------------ *)
+(** ** Full SHRINCS with a path choice on every signing request *)
+
+Definition shrincs_setup : choice_type := 'bool × 'nat.
+Definition shrincs_message : choice_type := 'list ('word U8) × 'list ('word U8).
+Definition shrincs_signature : choice_type := 'list ('word U8).
+Definition shrincs_secret : choice_type := bytes 82 × 'option ('word U64).
+
+Definition shrincs_setup_valid (sp : shrincs_setup) : bool :=
+  (1 <= sp.2) && (sp.2 <= if sp.1 then 64 else 255).
+
+Definition shrincs_rom_keygen (sp : shrincs_setup) :
+    dist (shrincs_secret × bytes 48).
+Proof.
+  notypeclasses refine {code
+    sk_seed ← dBytes 16 ;;
+    sk_prf ← dBytes 16 ;;
+    pk_seed ← dBytes 16 ;;
+    let seed := [tuple of sk_seed ++ sk_prf ++ pk_seed] in
+    let structure := [tuple (if sp.1 then FXMSS_SHAPE_BALANCED
+                            else FXMSS_SHAPE_UNBALANCED); uint U8 sp.2] in
+    match shrincs_keygen seed structure with
+    | Some (sk, pk) => ret ((sk, Some (uint U64 0)), pk)
+    | None => @fail (shrincs_secret × bytes 48)
+    end }.
+  ssprove_valid.
+  exact: valid_fail.
+Defined.
+
+(* The literal path selector refuses an unavailable stateful leaf. The
+   automatic signer is its policy "stateless iff no leaf is available".
+   Supplying None as the counter forces the literal stateless branch. *)
+Definition shrincs_sign_path (message ctx : seq UInt8) (sk : Bytes 82)
+    (state_ctr : option UInt64) (stateless : bool)
+    (opt_rand : option (Bytes 16)) : option (seq UInt8) :=
+  if stateless then shrincs_sign message ctx sk None opt_rand
+  else shrincs_sf_sign message ctx sk state_ctr.
+
+(* Retain the old counter, hence the selected leaf, while the game installs
+   its successor. The auxiliary value also retains the message, path and
+   optional randomizer. Preparation never computes H_msg_sf. *)
+Definition shrincs_sign_aux : choice_type :=
+  shrincs_secret × (shrincs_message × ('bool × 'option (bytes 16))).
+
+Definition shrincs_sign_prepare (hedged : bool) (sk : shrincs_secret)
+    (cm : shrincs_message) (stateless : bool) :
+    dist (shrincs_secret × ('option fxmss_sf_hash_input × shrincs_sign_aux)).
+Proof.
+  notypeclasses refine {code
+    if stateless then
+      opt_rand ← (if hedged then r ← dBytes 16 ;; ret (Some r)
+                  else ret None) ;;
+      ret (sk, (None, (sk, (cm, (true, opt_rand)))))
+    else
+      ret (fxmss_sf_sign_next sk cm,
+        (fxmss_sf_sign_query sk cm, (sk, (cm, (false, None))))) }.
+  ssprove_valid.
+Defined.
+
+Definition shrincs_sign_finish (aux : shrincs_sign_aux)
+    (md : option (bytes 32)) : option shrincs_signature :=
+  let: (sk, (cm, (stateless, opt_rand))) := aux in
+  if stateless then
+    shrincs_sign_path cm.2 cm.1 sk.1 sk.2 true opt_rand
+  else if md is Some md then
+    shrincs_sf_sign_with_digest cm.2 cm.1 sk.1 sk.2 md
+  else None.
+
+(* A missing ROM query permits direct verification only for the stateless
+   indicator. Malformed stateful signatures cannot reach the literal hash. *)
+Definition shrincs_verify_finish (pk : bytes 48) (cm : shrincs_message)
+    (signature : shrincs_signature) (md : option (bytes 32)) : bool :=
+  if md is Some md then
+    shrincs_sf_verify_with_digest cm.2 signature cm.1 pk md
+  else if signature is indicator :: _ then
+    if indicator == uint U8 FXMSS_HEIGHT then
+      shrincs_verify cm.2 signature cm.1 pk
+    else false
+  else false.
+
+(** One ROM table supplies H_msg_sf for both signing and verification.
+   H_msg_sl remains concrete. Hedged mode draws independent sixteen-byte
+   randomness on each stateless request; deterministic mode supplies None.
+   Both paths share the original context-message freshness domain. *)
+Definition shrincs_rom_scheme (hedged : bool) : path_rom.path_rom_scheme := {|
+  path_rom.ps_Sk := shrincs_secret;
+  path_rom.ps_Pk := bytes 48;
+  path_rom.ps_Setup := shrincs_setup;
+  path_rom.ps_Msg := shrincs_message;
+  path_rom.ps_Sig := shrincs_signature;
+  path_rom.ps_Aux := shrincs_sign_aux;
+  path_rom.ps_Hin := fxmss_sf_hash_input;
+  path_rom.ps_Hout := bytes 32;
+  path_rom.ps_setup_valid := shrincs_setup_valid;
+  path_rom.ps_message_valid := fxmss_sf_message_valid;
+  path_rom.ps_hash_valid := fxmss_sf_hash_valid;
+  path_rom.ps_keygen := shrincs_rom_keygen;
+  path_rom.ps_digest := dBytes 32;
+  path_rom.ps_sign_prepare := shrincs_sign_prepare hedged;
+  path_rom.ps_sign_finish := shrincs_sign_finish;
+  path_rom.ps_verify_query := fxmss_sf_verify_query;
+  path_rom.ps_verify_finish := shrincs_verify_finish
+|}.
+
+Definition shrincs_eucma_game (hedged : bool) (q_s q_h : nat) :=
+  path_rom.EUCMA_game (shrincs_rom_scheme hedged) q_s q_h.
+
+Definition shrincs_forger (hedged : bool) (LA : Locations)
+    (c : raw_code (shrincs_message × shrincs_signature))
+    (vc : ValidCode LA
+      (path_rom.I_EUCMA_prefix (shrincs_rom_scheme hedged)) c) :=
+  path_rom.canonical_forger (shrincs_rom_scheme hedged) LA c vc.
