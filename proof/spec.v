@@ -258,9 +258,17 @@ Definition hmac_sha256 (key message : seq UInt8) : option (Bytes 32) :=
     Some (hmac_sha256_total key message)
   else None.
 
+Definition T_sl (pk_seed : Bytes 16) (ADRS : Address) (M_l : Bytes WOTS_TW_CHAINS_SIZE)
+    : Bytes 16 :=
+  slice (sha256 (pk_seed ++ zeros 48 ++ to_bytes ADRS ++ M_l)) 0 16.
+
 Definition T_sf (pk_seed : Bytes 16) (ADRS : Address) (M_l : Bytes WOTS_C_CHAINS_SIZE)
     : Bytes 16 :=
   slice (sha256 (pk_seed ++ zeros 48 ++ to_bytes ADRS ++ M_l)) 0 16.
+
+Definition T_k (pk_seed : Bytes 16) (ADRS : Address) (M_k : Bytes (SPHX_FORS_COUNT * 16))
+    : Bytes 16 :=
+  slice (sha256 (pk_seed ++ zeros 48 ++ to_bytes ADRS ++ M_k)) 0 16.
 
 Definition F (pk_seed : Bytes 16) (ADRS : Address) (M_1 : Bytes 16) : Bytes 16 :=
   slice (sha256 (pk_seed ++ zeros 48 ++ to_bytes ADRS ++ M_1)) 0 16.
@@ -276,12 +284,22 @@ Definition H_grind (pk_seed : Bytes 16) (ADRS : Address) (digest : Bytes 32) (co
 Definition PRF (pk_seed sk_seed : Bytes 16) (ADRS : Address) : Bytes 16 :=
   slice (sha256 (pk_seed ++ zeros 48 ++ to_bytes ADRS ++ sk_seed)) 0 16.
 
+(* As for sha256, the domain bound is checked by callers. *)
+Definition H_msg_sl (R pk_seed sl_root : Bytes 16) (M : seq UInt8) : Bytes 32 :=
+  sha256 (R ++ pk_seed ++ sha256 (R ++ pk_seed ++ sl_root ++ M) ++ zeros 4).
+
 (* As for sha256, the domain bound is checked by callers:
    the inner preimage has 57 bytes before M. *)
 Definition H_msg_sf (R pk_seed sf_root : Bytes 16) (leaf_height : UInt8)
     (leaf_index : UInt64) (M : seq UInt8) : Bytes 32 :=
   let leaf := int_to_bytes leaf_height 1 ++ int_to_bytes leaf_index 8 in
   sha256 (R ++ pk_seed ++ sha256 (R ++ pk_seed ++ sf_root ++ leaf ++ M) ++ leaf).
+
+Definition PRF_msg_sl (sk_prf opt_rand : Bytes 16) (M : seq UInt8)
+    : option (Bytes 16) :=
+  if hmac_sha256 sk_prf (opt_rand ++ M) is Some digest then
+    Some (slice digest 0 16)
+  else None.
 
 Definition PRF_msg_sf (sk_prf pk_seed : Bytes 16) (leaf_height : UInt8)
     (leaf_index : UInt64) (M : seq UInt8) : option (Bytes 16) :=
