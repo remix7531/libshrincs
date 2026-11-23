@@ -145,3 +145,53 @@ Definition shrincs_slh_decode_hypertree (signature : Bytes HYPERTREE_SIGNATURE_S
     shrincs_slh_byte_hypertree_signature :=
   [tuple of map shrincs_slh_decode_xmss
     (shrincs_slh_decode_rows 5 704 signature)].
+
+Lemma shrincs_slh_decode_encode_fors :
+  cancel shrincs_slh_encode_fors shrincs_slh_decode_fors.
+Proof.
+move=> signature.
+rewrite /shrincs_slh_decode_fors /shrincs_slh_encode_fors shrincs_slh_decode_concat.
+apply: val_inj.
+change (map shrincs_slh_decode_fors_component
+  (map shrincs_slh_encode_fors_component signature) = tval signature).
+exact: (mapK shrincs_slh_decode_encode_fors_component).
+Qed.
+
+Lemma shrincs_slh_encode_decode_fors :
+  cancel shrincs_slh_decode_fors shrincs_slh_encode_fors.
+Proof.
+move=> signature.
+rewrite /shrincs_slh_decode_fors /shrincs_slh_encode_fors.
+have he : [tuple of map shrincs_slh_encode_fors_component
+  [tuple of map shrincs_slh_decode_fors_component
+    (shrincs_slh_decode_rows 10 224 signature)]] =
+  shrincs_slh_decode_rows 10 224 signature.
+{ apply: val_inj.
+  exact: (mapK shrincs_slh_encode_decode_fors_component). }
+by rewrite he shrincs_slh_concat_decode.
+Qed.
+
+Lemma shrincs_slh_decode_encode_hypertree :
+  cancel shrincs_slh_encode_hypertree shrincs_slh_decode_hypertree.
+Proof.
+move=> signature.
+rewrite /shrincs_slh_decode_hypertree /shrincs_slh_encode_hypertree shrincs_slh_decode_concat.
+apply: val_inj.
+change (map shrincs_slh_decode_xmss
+  (map shrincs_slh_encode_xmss signature) = tval signature).
+exact: (mapK shrincs_slh_decode_encode_xmss).
+Qed.
+
+Lemma shrincs_slh_encode_decode_hypertree :
+  cancel shrincs_slh_decode_hypertree shrincs_slh_encode_hypertree.
+Proof.
+move=> signature.
+rewrite /shrincs_slh_decode_hypertree /shrincs_slh_encode_hypertree.
+have he : [tuple of map shrincs_slh_encode_xmss
+  [tuple of map shrincs_slh_decode_xmss
+    (shrincs_slh_decode_rows 5 704 signature)]] =
+  shrincs_slh_decode_rows 5 704 signature.
+{ apply: val_inj.
+  exact: (mapK shrincs_slh_encode_decode_xmss). }
+by rewrite he shrincs_slh_concat_decode.
+Qed.
