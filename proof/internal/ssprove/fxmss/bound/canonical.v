@@ -8,7 +8,7 @@
     The terminal bit hop and canonical-forger semantics establish the zero-success
     endpoint. *)
 
-From Shrincs.internal.ssprove.lib Require Import prelude games.stateful_rom.
+From Shrincs.internal.ssprove.lib Require Import prelude games.stateful_rom games.canonical.
 From Shrincs Require Import spec schemes games.
 From Shrincs.internal.ssprove.fxmss Require Import
   params games digest.filtered instance bridge.adapter.
@@ -187,6 +187,88 @@ Import PackageNotation GRing.Theory Num.Theory Order.POrderTheory.
 #[local] Open Scope sep_scope.
 #[local] Open Scope ring_scope.
 
+(** The internal terminal interface is independent of the public adapter. *)
+Definition shrincs_fxmss_terminal (A : nom_package) :=
+  terminal_adversary (shrincs_fxmss_message × shrincs_fxmss_bytes)
+    shrincs_fxmss_op_forge A.
+
+Definition I_forge_prefix :=
+  [interface
+    [ shrincs_fxmss_op_gen ] : { shrincs_fxmss_setup ~> bytes 48 };
+    [ shrincs_fxmss_op_sign ] : { shrincs_fxmss_message ~> 'option shrincs_fxmss_bytes };
+    [ shrincs_fxmss_op_hash ] : { shrincs_fxmss_hmsg_input ~> 'option (bytes 32) }
+  ].
+
+Lemma forge_prefix_sub : fsubmap I_forge_prefix I_forge.
+Proof.
+apply fhas_fsubmap => kv hkv.
+fmap_invert hkv; by fmap_solve.
+Qed.
+
+(** Prefixes can generate, sign and hash, but only the terminal call judges
+    the returned candidate. *)
+Definition shrincs_fxmss_internal_forger (LA : Locations)
+    (c : raw_code (shrincs_fxmss_message × shrincs_fxmss_bytes))
+    (vc : ValidCode LA I_forge_prefix c) : package I_forge A_export.
+Proof.
+notypeclasses refine [package LA;
+  [ RUN.1 ] : { 'unit ~> 'bool } (_) { terminal_forge c }
+].
+ssprove_valid.
+unfold terminal_forge.
+eapply valid_bind.
+- exact: valid_injectMap c forge_prefix_sub vc.
+- move=> candidate.
+  apply: valid_opr => [|v]; first by fmap_solve.
+  exact: valid_ret.
+Defined.
+
+Lemma shrincs_fxmss_internal_forger_terminal LA c vc :
+  shrincs_fxmss_terminal (shrincs_fxmss_internal_forger LA c vc).
+Proof.
+exists c.
+by rewrite /shrincs_fxmss_internal_forger /resolve /= coerce_kleisliE.
+Qed.
+
+Lemma shrincs_fxmss_terminal_zero (A G : nom_package) :
+  shrincs_fxmss_terminal A ->
+  (forall candidate h,
+    dfst (Pr_code (resolve G shrincs_fxmss_forge_op candidate) h) true = 0) ->
+  Pr' (A ∘ G)%sep true = 0.
+Proof. exact: terminal_adversary_zero. Qed.
+
+Lemma shrincs_fxmss_forger_terminal LA c vc :
+  shrincs_fxmss_terminal
+    (fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter)%sep.
+Proof.
+apply: (terminal_adversary_link _ _ stateful_rom.FORGE _ _ _
+  (fun candidate =>
+    partner ← get shrincs_fxmss_rom_partner_loc ;;
+    ret (model.shrincs_fxmss_rom_embed_message partner candidate.1, candidate.2))).
+- exists c. exact: sf_forger_run.
+- move=> candidate.
+  rewrite /shrincs_fxmss_rom_adapter /resolve /= coerce_kleisliE.
+  reflexivity.
+Qed.
+
+Lemma shrincs_fxmss_terminal_reject_zero Q bit (A : nom_package) :
+  shrincs_fxmss_terminal A ->
+  Pr' (A ∘ G_forge_reject shrincs_fxmss_sha256 Q bit)%sep true = 0.
+Proof.
+move=> hA.
+apply: shrincs_fxmss_terminal_zero hA _ => -[cm sg] h.
+exact: forge_keep_none_true_zero.
+Qed.
+
+Lemma shrincs_fxmss_terminal_single_leg Q (A G : nom_package)
+    (hA : shrincs_fxmss_terminal A) :
+  Adv G (G_forge_reject shrincs_fxmss_sha256 Q true) A =
+    Pr' (A ∘ G)%sep true.
+Proof.
+by rewrite AdvE (shrincs_fxmss_terminal_reject_zero Q true A hA)
+  subr0 ger0_norm.
+Qed.
+
 Lemma shrincs_fxmss_canonical_zero (G : nom_package) LA c vc :
   (forall candidate h, dfst (Pr_code (resolve G
     (mkopsig stateful_rom.FORGE
@@ -194,19 +276,8 @@ Lemma shrincs_fxmss_canonical_zero (G : nom_package) LA c vc :
     candidate) h) true = 0) ->
   Pr' (fxmss_forger LA c vc ∘ G)%sep true = 0.
 Proof.
-move=> hz.
-pose A := (fxmss_forger LA c vc : nom_package).
-pose pi := fresh G A.
-have hd : disj (pi ∙ A) G by rewrite disjC; exact: fresh_disjoint.
-change (Pr' (A ∘ G)%sep true = 0).
-rewrite -{1}(@rename_alpha _ A pi).
-rewrite /Pr' -(link_sep_link hd) Pr_Pr_code resolve_link.
-rewrite -rename_resolve /A /fxmss_forger sf_forger_run sf_measure_rename.
-rewrite /stateful_rom.measure code_link_bind.
-apply: sf_bind_zero => candidate h'.
-cbn [code_link].
-rewrite bind_ret.
-exact: hz.
+apply: terminal_adversary_zero.
+exists c. exact: sf_forger_run.
 Qed.
 
 (* Keep the rejecting game folded while resolving the public adapter. *)
@@ -216,16 +287,6 @@ Lemma shrincs_fxmss_canonical_reject_zero Q bit LA c vc :
   Pr' ((fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter) ∘
     G_forge_reject shrincs_fxmss_sha256 Q bit)%sep true = 0.
 Proof.
-rewrite -sep_link_assoc.
-have ha : disj (shrincs_fxmss_rom_adapter : nom_package)
-    (G_forge_reject shrincs_fxmss_sha256 Q bit : nom_package) by ssprove_separate_solve.
-rewrite -(share_link_sep_link ha).
-apply: shrincs_fxmss_canonical_zero.
-move=> [cm sg] h.
-rewrite resolve_link.
-rewrite /shrincs_fxmss_rom_adapter /resolve /= coerce_kleisliE.
-cbn [code_link].
-rewrite Pr_code_get.
-rewrite bind_ret.
-exact: forge_keep_none_true_zero.
+apply: shrincs_fxmss_terminal_reject_zero.
+exact: shrincs_fxmss_forger_terminal.
 Qed.

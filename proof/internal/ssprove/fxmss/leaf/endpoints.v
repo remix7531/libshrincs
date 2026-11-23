@@ -68,13 +68,12 @@ Qed.
 (* Keep linked games folded while reducing the canonical forger. *)
 Local Opaque R_known_message G_known_message known_message_coll_filter.
 
-Lemma leaf_ctx_canonical_ideal_zero Q LA c vc :
-  Pr' ((fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter) ∘
+Lemma leaf_ctx_terminal_ideal_zero Q (A : nom_package) (hA : shrincs_fxmss_terminal A) :
+  Pr' (A ∘
     (R_known_message Q ∘ known_message_coll_filter ∘ G_known_message
       shrincs_fxmss_sha256 false))%sep true =
       0.
 Proof.
-rewrite -!sep_link_assoc.
 have hf : disj (known_message_coll_filter : nom_package)
     (G_known_message shrincs_fxmss_sha256 false : nom_package) by
       ssprove_separate_solve.
@@ -83,21 +82,22 @@ have hr : disj (R_known_message Q : nom_package)
     (known_message_coll_filter ∘ G_known_message shrincs_fxmss_sha256 false)%share
   by ssprove_separate_solve.
 rewrite -(share_link_sep_link hr).
-have ha : disj (shrincs_fxmss_rom_adapter : nom_package)
-    (R_known_message Q ∘ known_message_coll_filter ∘ G_known_message
-      shrincs_fxmss_sha256 false)%share by
-      ssprove_separate_solve.
-rewrite -(share_link_sep_link ha).
-apply: shrincs_fxmss_canonical_zero.
+apply: shrincs_fxmss_terminal_zero hA _.
 move=> [cm sg] h.
-rewrite resolve_link.
-rewrite /shrincs_fxmss_rom_adapter /resolve /= coerce_kleisliE.
-cbn [code_link].
-rewrite Pr_code_get.
-rewrite bind_ret resolve_link leaf_ctx_resolve_forge.
+rewrite resolve_link leaf_ctx_resolve_forge.
 apply: leaf_ctx_forge_zero => q h'.
 rewrite leaf_ctx_filter_check.
 exact: leaf_ctx_check_false.
+Qed.
+
+Lemma leaf_ctx_canonical_ideal_zero Q LA c vc :
+  Pr' ((fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter) ∘
+    (R_known_message Q ∘ known_message_coll_filter ∘ G_known_message
+      shrincs_fxmss_sha256 false))%sep true =
+      0.
+Proof.
+apply: leaf_ctx_terminal_ideal_zero.
+exact: shrincs_fxmss_forger_terminal.
 Qed.
 
 (* ------------------------------------------------------------------ *)
@@ -120,8 +120,8 @@ Qed.
 (* Keep the root games folded while reducing the canonical forger. *)
 Local Opaque R_known_message C_leaf_roots G_leaf_roots known_message_coll_filter.
 
-Lemma leaf_ctx_roots_canonical_ideal_zero Q r LA c vc :
-  Pr' ((fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter) ∘
+Lemma leaf_ctx_roots_terminal_ideal_zero Q r (A : nom_package) (hA : shrincs_fxmss_terminal A) :
+  Pr' (A ∘
     (R_leaf_roots Q false ∘ G_leaf_roots r))%sep true = 0.
 Proof.
 rewrite R_leaf_roots_nom -!sep_link_assoc.
@@ -135,33 +135,42 @@ have hr : disj (R_known_message Q : nom_package)
     (known_message_coll_filter ∘ C_leaf_roots false ∘ G_leaf_roots r)%share
   by ssprove_separate_solve.
 rewrite -(share_link_sep_link hr).
-have ha : disj (shrincs_fxmss_rom_adapter : nom_package)
-    (R_known_message Q ∘ known_message_coll_filter ∘ C_leaf_roots false ∘ G_leaf_roots
-      r)%share by ssprove_separate_solve.
-rewrite -(share_link_sep_link ha).
-apply: shrincs_fxmss_canonical_zero.
+apply: shrincs_fxmss_terminal_zero hA _.
 move=> [cm sg] h.
-rewrite resolve_link.
-rewrite /shrincs_fxmss_rom_adapter /resolve /= coerce_kleisliE.
-cbn [code_link].
-rewrite Pr_code_get.
-rewrite bind_ret resolve_link leaf_ctx_resolve_forge.
+rewrite resolve_link leaf_ctx_resolve_forge.
 apply: leaf_ctx_forge_zero => q h'.
 rewrite leaf_ctx_filter_check.
 exact: leaf_ctx_ud_false.
 Qed.
+
+Lemma leaf_ctx_roots_canonical_ideal_zero Q r LA c vc :
+  Pr' ((fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter) ∘
+    (R_leaf_roots Q false ∘ G_leaf_roots r))%sep true = 0.
+Proof.
+apply: leaf_ctx_roots_terminal_ideal_zero.
+exact: shrincs_fxmss_forger_terminal.
+Qed.
+Lemma leaf_ctx_roots_terminal_endpoint Q r (A : nom_package) (hA : shrincs_fxmss_terminal A) :
+  Adv (R_leaf_roots Q false ∘ G_leaf_roots r)
+    (G_forge_reject shrincs_fxmss_sha256 Q true)
+    A = 0.
+Proof.
+have hzrule (G H B : nom_package) :
+    distr.mu (Pr' (B ∘ G)%sep) true = 0 ->
+    distr.mu (Pr' (B ∘ H)%sep) true = 0 -> Adv G H B = 0.
+{ move=> hg hh. by rewrite AdvE hg hh subr0 normr0. }
+apply: hzrule.
+- exact: leaf_ctx_roots_terminal_ideal_zero hA.
+- exact: shrincs_fxmss_terminal_reject_zero hA.
+Qed.
+
 Lemma leaf_ctx_roots_ideal_endpoint Q r LA c vc :
   Adv (R_leaf_roots Q false ∘ G_leaf_roots r)
     (G_forge_reject shrincs_fxmss_sha256 Q true)
     (fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter) = 0.
 Proof.
-have hzrule (G H A : nom_package) :
-    distr.mu (Pr' (A ∘ G)%sep) true = 0 ->
-    distr.mu (Pr' (A ∘ H)%sep) true = 0 -> Adv G H A = 0.
-{ move=> hg hh. by rewrite AdvE hg hh subr0 normr0. }
-apply: hzrule.
-- exact: leaf_ctx_roots_canonical_ideal_zero.
-- exact: shrincs_fxmss_canonical_reject_zero.
+apply: leaf_ctx_roots_terminal_endpoint.
+exact: shrincs_fxmss_forger_terminal.
 Qed.
 
 (* ------------------------------------------------------------------ *)
