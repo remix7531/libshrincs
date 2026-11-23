@@ -34,11 +34,6 @@ rewrite wrepr_unsigned in hs.
 by rewrite /shrincs_slh_spec_xmss_signature hs.
 Qed.
 
-(* Expanding a concrete signature computes whole XMSS trees; the bridge
-   uses its checked equation instead. *)
-Local Opaque shrincs_slh_spec_xmss_signature xmss_pubkey_from_sig
-  shrincs_slh_spec_xmss_honest_node.
-
 Lemma shrincs_slh_spec_hypertree_total message sk pk tree leaf :
   exists signature, hypertree_sign message sk pk tree leaf = Some signature.
 Proof.

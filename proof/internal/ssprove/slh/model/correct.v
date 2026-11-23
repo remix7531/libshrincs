@@ -6,7 +6,8 @@
 (** * Shrincs.internal.ssprove.slh.model.correct
 
     Full functional correctness composes the literal stateless proof with
-    the stateful projection. Stateless signing is total on the message domain. *)
+    the stateful projection. Stateless signing is total on the message
+    domain. *)
 
 From mathcomp Require Import boot algebra word_ssrZ word.
 From SSProve.Crypt Require Import jasmin_word jasmin_wsize.
@@ -14,8 +15,10 @@ From Stdlib Require Import BinInt PeanoNat Bool Lia.
 From Shrincs Require Import spec.
 From Shrincs.internal.common Require Import stateful_projection.
 From Shrincs.internal.ssprove Require Import shape.
-From Shrincs.internal.ssprove.fxmss Require Import theorem correct model.wire bridge.keygen.
-From Shrincs.internal.ssprove.slh Require Import bridge.nodes bridge.keygen bridge.slh.
+From Shrincs.internal.ssprove.fxmss Require Import
+  theorem correct model.wire bridge.keygen.
+From Shrincs.internal.ssprove.slh Require Import
+  bridge.nodes bridge.keygen bridge.slh.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
@@ -53,10 +56,8 @@ rewrite /shrincs_sign hdom hleaf hs.
 eexists; reflexivity.
 Qed.
 
-Local Opaque xmss_node fxmss_node slh_dsa_sign slh_dsa_verify
-  shrincs_sf_sign shrincs_sf_verify.
-
-Lemma shrincs_full_sign_correct seed structure seckey pubkey message ctx state random signature :
+Lemma shrincs_full_sign_correct seed structure seckey pubkey message ctx
+    state random signature :
   shrincs_keygen seed structure = Some (seckey, pubkey) ->
   shrincs_sign message ctx seckey state random = Some signature ->
   shrincs_verify message signature ctx pubkey = true.
@@ -70,12 +71,16 @@ have [root hroot] := shrincs_slh_spec_xmss_node_total
 have hksf := hk.
 rewrite (shrincs_keygen_stateful_projection seed structure root hroot) in hksf.
 case hleaf: (shrincs_sf_leaf_select (slice seckey 64 2) state) => [[i h]|].
-- apply: shrincs_full_verify_stateful.
+- (* An available leaf selects the stateful signer and verifier. *)
+  apply: shrincs_full_verify_stateful.
   have hsign : shrincs_sf_sign message ctx seckey state = Some signature.
-  { rewrite -(shrincs_sign_stateful_projection message ctx seckey state random i h hleaf).
+  { rewrite -(shrincs_sign_stateful_projection
+      message ctx seckey state random i h hleaf).
     exact hs. }
-  exact: (@fxmss_sign_correct seed structure root seckey pubkey message ctx state signature hksf hsign).
-- have hrootkey := shrincs_full_keygen_stateless_root hk.
+  exact: (@fxmss_sign_correct seed structure root seckey pubkey
+    message ctx state signature hksf hsign).
+- (* Exhaustion selects SLH with the stateful root bound into the message. *)
+  have hrootkey := shrincs_full_keygen_stateless_root hk.
   have hpubkey := shrincs_full_keygen_pubkey hk.
   move: hs; rewrite /shrincs_sign.
   case hdom: (shrincs_sf_message_domain message ctx); last discriminate.
@@ -95,7 +100,7 @@ case hleaf: (shrincs_sf_leaf_select (slice seckey 64 2) state) => [[i h]|].
   by rewrite eqxx.
 Qed.
 
-Theorem shrincs_full_correct :
+Lemma shrincs_full_correct :
   (forall (seed : Bytes 48) (sf_structure : Bytes 2),
      let tree_shape := nth (uint U8 0) sf_structure 0 in
      let tree_depth := Z.to_nat (wunsigned (nth (uint U8 0) sf_structure 1)) in

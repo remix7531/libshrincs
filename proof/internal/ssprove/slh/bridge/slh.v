@@ -50,7 +50,8 @@ Lemma shrincs_slh_spec_sign_total message ctx sk sk_prf pk root random :
   size ctx <= 255 ->
   (Z.of_nat (size (int_to_bytes (uint U8 0) 1 ++
     int_to_bytes (uint U8 (size ctx)) 1 ++ ctx ++ message)) <= 2^61 - 81)%Z ->
-  exists signature, slh_dsa_sign message ctx sk sk_prf pk root random = Some signature.
+  exists signature,
+    slh_dsa_sign message ctx sk sk_prf pk root random = Some signature.
 Proof.
 move=> hctx hlen.
 rewrite /slh_dsa_sign hctx.
@@ -65,9 +66,6 @@ have [hs hh] := shrincs_slh_spec_hypertree_total
 rewrite hh.
 eexists; reflexivity.
 Qed.
-
-Local Opaque xmss_node PRF_msg_sl slh_dsa_digest_message fors_sign
-  fors_pubkey_from_sig hypertree_sign hypertree_verify.
 
 Lemma shrincs_slh_spec_correct message ctx sk sk_prf pk root random signature :
   xmss_node sk (uint U32 0) (uint U32 SPHX_XMSS_HEIGHT) pk
@@ -94,7 +92,8 @@ rewrite /slh_dsa_verify hctx size_tuple eqxx -he.
 change ((if Z.leb (Z.of_nat (size framed)) (2^61 - 49) then
   let R' := slice (R ++ fs ++ hs) 0 16 in
   let fs' := slice (R ++ fs ++ hs) 16 FORS_SIGNATURE_SIZE in
-  let hs' := slice (R ++ fs ++ hs) (16 + FORS_SIGNATURE_SIZE) HYPERTREE_SIGNATURE_SIZE in
+  let hs' := slice (R ++ fs ++ hs) (16 + FORS_SIGNATURE_SIZE)
+    HYPERTREE_SIGNATURE_SIZE in
   let: (md', tree', leaf') := slh_dsa_digest_message R' pk root framed in
   hypertree_verify (fors_pubkey_from_sig fs' md' pk (uint U8 0) tree' leaf')
     hs' pk tree' leaf' root
@@ -103,8 +102,10 @@ rewrite hbound slice_cat_head.
 have hfs : slice (R ++ fs ++ hs) 16 FORS_SIGNATURE_SIZE = fs.
 { change (slice (R ++ fs ++ hs) (16+0) FORS_SIGNATURE_SIZE = fs).
   by rewrite slice_cat_tail slice_cat_head. }
-have hhs : slice (R ++ fs ++ hs) (16 + FORS_SIGNATURE_SIZE) HYPERTREE_SIGNATURE_SIZE = hs.
-{ change (slice (R ++ fs ++ hs) (16+(FORS_SIGNATURE_SIZE+0)) HYPERTREE_SIGNATURE_SIZE = hs).
+have hhs : slice (R ++ fs ++ hs) (16 + FORS_SIGNATURE_SIZE)
+    HYPERTREE_SIGNATURE_SIZE = hs.
+{ change (slice (R ++ fs ++ hs) (16+(FORS_SIGNATURE_SIZE+0))
+    HYPERTREE_SIGNATURE_SIZE = hs).
   by rewrite !slice_cat_tail slice_all. }
 cbn zeta.
 rewrite hfs hhs hd.
@@ -113,7 +114,8 @@ change (let: (_, t, l) := slh_dsa_digest_message R pk root framed in
   (0 <= wunsigned t < 2^36)%Z /\ (0 <= wunsigned l < 2^9)%Z) in hb.
 rewrite hd in hb.
 have hv := shrincs_slh_spec_hypertree_correct hb.1 hh.
-have hroot' : shrincs_slh_spec_xmss_honest_node sk pk (uint U8 4) (uint U64 0) 9 0 = root.
+have hroot' : shrincs_slh_spec_xmss_honest_node sk pk
+    (uint U8 4) (uint U64 0) 9 0 = root.
 { by rewrite /shrincs_slh_spec_xmss_honest_node hroot. }
 by rewrite hroot' in hv.
 Qed.

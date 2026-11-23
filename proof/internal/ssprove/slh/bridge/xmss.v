@@ -146,10 +146,6 @@ Lemma shrincs_slh_spec_xmss_honest_leaf sk pk layer tree i :
     wots_tw_pubkey_gen sk pk layer tree (wrepr U32 i).
 Proof. reflexivity. Qed.
 
-(* Equality elimination otherwise expands the concrete signing and recovery
-   trees before the byte-slice proof (over 300 seconds in the prover). *)
-Local Opaque wots_tw_sign xmss_pubkey_from_sig shrincs_slh_spec_xmss_honest_node.
-
 Lemma shrincs_slh_spec_xmss_correct message sk pk layer tree i signature :
   (0 <= i < 2^32)%Z ->
   xmss_sign message sk (wrepr U32 i) pk layer tree = Some signature ->
@@ -171,7 +167,6 @@ set ws := wots_tw_sign message sk pk layer tree (wrepr U32 i).
 change (xmss_pubkey_from_sig (wrepr U32 i) (slice [tuple of ws ++ auth] 0 704)
   message pk layer tree = shrincs_slh_spec_xmss_honest_node sk pk layer tree 9
   (shrincs_fxmss_spec_ancestor i 9)).
-Local Transparent xmss_pubkey_from_sig.
 rewrite slice_all /xmss_pubkey_from_sig.
 change (foldl (shrincs_slh_spec_xmss_recover_step pk layer tree
   (wunsigned (wrepr U32 i)) (slice (ws ++ auth) 560 144))

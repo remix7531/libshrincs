@@ -41,8 +41,6 @@ rewrite (shrincs_keygen_stateful_projection seed sf_structure root hroot).
 exact: (fxmss_keygen_total seed sf_structure root hshape).
 Qed.
 
-Local Opaque xmss_node fxmss_node.
-
 Lemma shrincs_full_keygen_stateless_root seed structure seckey pubkey :
   shrincs_keygen seed structure = Some (seckey, pubkey) ->
   xmss_node (slice seckey 0 16) (uint U32 0) (uint U32 SPHX_XMSS_HEIGHT)
