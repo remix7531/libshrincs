@@ -411,6 +411,93 @@ Definition wots_c_pubkey_from_sig (signature : Bytes (2 + WOTS_C_CHAINS_SIZE))
     Some (T_sf pk_seed (WotsCPk node_height node_index) (concat wots_pk))
   else None.
 
+(*  XMSS algorithms  *)
+
+(* Recursion follows the decreasing reference height. Reject child coordinates
+   outside UInt32 before conversion, as on the stateful path. *)
+Fixpoint xmss_node_at (fuel : nat) (sk_seed : Bytes 16) (node_index node_height : UInt32)
+    (pk_seed : Bytes 16) (layer : UInt8) (tree_address : UInt64) : option (Bytes 16) :=
+  if fuel is fuel'.+1 then
+    let height := Z.to_nat (wunsigned node_height) in
+    if height == 0 then
+      Some (wots_tw_pubkey_gen sk_seed pk_seed layer tree_address node_index)
+    else
+      let lchild_index := Z.mul 2 (wunsigned node_index) in
+      if Z.ltb (Z.add lchild_index 1) (Z.pow 2 32) then
+        let child_height := uint U32 (height - 1) in
+        if xmss_node_at fuel' sk_seed (wrepr U32 lchild_index) child_height
+             pk_seed layer tree_address is Some lchild then
+          if xmss_node_at fuel' sk_seed (wrepr U32 (Z.add lchild_index 1)) child_height
+               pk_seed layer tree_address is Some rchild then
+            Some (H pk_seed (XmssTree layer tree_address node_height node_index)
+              [tuple of lchild ++ rchild])
+          else None
+        else None
+      else None
+  else None.
+
+Definition xmss_node (sk_seed : Bytes 16) (node_index node_height : UInt32)
+    (pk_seed : Bytes 16) (layer : UInt8) (tree_address : UInt64) : option (Bytes 16) :=
+  xmss_node_at (Z.to_nat (wunsigned node_height)).+1
+    sk_seed node_index node_height pk_seed layer tree_address.
+
+(* The fold appends exactly one node per level; slice gives the fixed-size result. *)
+Definition xmss_sign (message sk_seed : Bytes 16) (keypair_index : UInt32)
+    (pk_seed : Bytes 16) (layer : UInt8) (tree_address : UInt64)
+    : option (Bytes SPHX_XMSS_SIGNATURE_SIZE) :=
+  let sig := wots_tw_sign message sk_seed pk_seed layer tree_address keypair_index in
+  if foldl (fun sig j =>
+      if sig is Some sig then
+        let sibling_index := Z.lxor (Z.div (wunsigned keypair_index) (Z.pow 2 (Z.of_nat j))) 1 in
+        if xmss_node sk_seed (wrepr U32 sibling_index) (uint U32 j)
+             pk_seed layer tree_address is Some sibling then
+          Some (sig ++ sibling)
+        else None
+      else None) (Some (tval sig)) (iota 0 SPHX_XMSS_HEIGHT) is Some sig then
+    Some (slice sig 0 SPHX_XMSS_SIGNATURE_SIZE)
+  else None.
+
+Definition xmss_pubkey_from_sig (keypair_index : UInt32)
+    (signature : Bytes SPHX_XMSS_SIGNATURE_SIZE) (message pk_seed : Bytes 16)
+    (layer : UInt8) (tree_address : UInt64) : Bytes 16 :=
+  let wots_sig := slice signature 0 WOTS_TW_CHAINS_SIZE in
+  let xmss_auth := slice signature WOTS_TW_CHAINS_SIZE (16 * SPHX_XMSS_HEIGHT) in
+  let node := wots_tw_pubkey_from_sig wots_sig message pk_seed layer tree_address keypair_index in
+  foldl (fun (node : Bytes 16) k =>
+    let parent := XmssTree layer tree_address (uint U32 (k + 1))
+      (wrepr U32 (Z.div (wunsigned keypair_index) (Z.pow 2 (Z.of_nat (k + 1))))) in
+    let sibling := slice xmss_auth (k * 16) 16 in
+    if Z.eqb (Z.modulo (Z.div (wunsigned keypair_index) (Z.pow 2 (Z.of_nat k))) 2) 1 then
+      H pk_seed parent [tuple of sibling ++ node]
+    else H pk_seed parent [tuple of node ++ sibling]) node (iota 0 SPHX_XMSS_HEIGHT).
+
+(*  Hypertree algorithms  *)
+
+Definition hypertree_sign (message sk_seed pk_seed : Bytes 16)
+    (tree_index : UInt64) (leaf_index : UInt32) : option (Bytes HYPERTREE_SIGNATURE_SIZE) :=
+  if foldl (fun state j =>
+      if state is Some (message, tree_index, leaf_index, sig) then
+        if xmss_sign message sk_seed leaf_index pk_seed (uint U8 j) tree_index is Some layer_sig then
+          let message := xmss_pubkey_from_sig leaf_index layer_sig message pk_seed (uint U8 j) tree_index in
+          let leaf_index := wrepr U32 (Z.modulo (wunsigned tree_index) (Z.pow 2 (Z.of_nat SPHX_XMSS_HEIGHT))) in
+          let tree_index := wrepr U64 (Z.div (wunsigned tree_index) (Z.pow 2 (Z.of_nat SPHX_XMSS_HEIGHT))) in
+          Some (message, tree_index, leaf_index, sig ++ layer_sig)
+        else None
+      else None) (Some (message, tree_index, leaf_index, [::]))
+      (iota 0 SPHX_LAYER_COUNT) is Some (_, _, _, sig) then
+    Some (slice sig 0 HYPERTREE_SIGNATURE_SIZE)
+  else None.
+
+Definition hypertree_verify (message : Bytes 16) (signature : Bytes HYPERTREE_SIGNATURE_SIZE)
+    (pk_seed : Bytes 16) (tree_index : UInt64) (leaf_index : UInt32) (sl_root : Bytes 16) : bool :=
+  let: (message, _, _) := foldl (fun '(message, tree_index, leaf_index) j =>
+      let layer_sig := slice signature (j * SPHX_XMSS_SIGNATURE_SIZE) SPHX_XMSS_SIGNATURE_SIZE in
+      let message := xmss_pubkey_from_sig leaf_index layer_sig message pk_seed (uint U8 j) tree_index in
+      let leaf_index := wrepr U32 (Z.modulo (wunsigned tree_index) (Z.pow 2 (Z.of_nat SPHX_XMSS_HEIGHT))) in
+      let tree_index := wrepr U64 (Z.div (wunsigned tree_index) (Z.pow 2 (Z.of_nat SPHX_XMSS_HEIGHT))) in
+      (message, tree_index, leaf_index)) (message, tree_index, leaf_index) (iota 0 SPHX_LAYER_COUNT) in
+  message == sl_root.
+
 (*  FXMSS algorithms  *)
 
 (* Fuel bounds decreasing byte heights. Check the leaf case
