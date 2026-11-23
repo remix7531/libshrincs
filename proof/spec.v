@@ -4,19 +4,20 @@
  * Copyright (c) 2026 remix7531 <remix7531@mailbox.org>
  *)
 
-(** * Shrincs.spec: the WOTS+C and stateful FXMSS reference
+(** * Shrincs.spec: the full SHRINCS reference
 
     A transcription of impl/shrincs.py from shrincs-bip, commit
     4fe68e3a68fd58be6b0e19436ff6fb7a3357a291.
 
-    WOTS+C preserves the reference names, parameter order and loop
-    structure. The stateful tree functions preserve their reference
-    argument order; decreasing byte heights bound recursion. The
-    [shrincs_sf_keygen], [shrincs_sf_sign] and [shrincs_sf_verify] functions
-    project the corresponding [shrincs_*] reference functions onto the
-    stateful path. Key generation takes the partner root as input, and
-    signing and verification omit the stateless fallback. The envelope
-    helpers factor expressions from those functions.
+    WOTS+C, WOTS-TW, FXMSS, XMSS, the hypertree and FORS preserve
+    the reference names, parameter order and loop structure. Decreasing
+    word heights bound tree recursion. SLH-DSA supplies the stateless path;
+    [shrincs_keygen], [shrincs_sign] and [shrincs_verify] compose both paths.
+    The [shrincs_sf_*] functions retain the stateful projections: key
+    generation takes the partner root as input, and signing and verification
+    omit the stateless fallback. The envelope helpers factor expressions
+    from the full functions. The unused alternative WOTS-TW message map
+    and Python annotation metadata are omitted.
 
     How the Python is rendered:
 
@@ -24,12 +25,17 @@
     - A [UIntN] that is only stored or serialised is a word. Loop counters, chain positions and base-2^b digits, which the Python counts with, are [nat]. [uint] converts one where it enters an address or a byte string.
     - [for i in range(n): out[i] = e] is [[tuple of [seq e | i <- iota 0 n]]], a loop that updates one variable is a [foldl], and the grinding loop that returns on its first hit is [for_first].
     - [x[a : a + n]] is [slice x a n].
-    - For the new stateful functions, failed assertions, input-domain
+    - For the tree and envelope functions, failed assertions, input-domain
       checks and out-of-range recursive coordinates return [None] (or
       [false] in verification). Thus [option] also totalizes reference-domain
       rejection; it does not always correspond to a Python [Optional]
       annotation. [hmac_sha256_total] is the unchecked computation used by
       the PRF game; reference callers use [hmac_sha256] and enforce its domain.
+
+    - WOTS-TW chain positions have the same caller-enforced domain as
+      WOTS+C. A fixed-size output accumulated by a fold is converted with
+      [slice] after the loop, whose iteration count gives the exact size.
+      The positive checksum maximum has bit length [Z.log2 max + 1].
 
     [sha256] is Shrincs.sha256's FIPS 180-4 transcription behind a lock, so nothing below can compute through it. *)
 
@@ -709,7 +715,25 @@ Definition slh_dsa_verify (message signature ctx : seq UInt8) (pk_seed sl_root :
     else false
   else false.
 
-(*  SHRINCS stateful path  *)
+(*  SHRINCS algorithms and stateful projections  *)
+
+Definition shrincs_keygen (seed : Bytes 48) (sf_structure : Bytes 2)
+    : option (Bytes 82 * Bytes 48) :=
+  let tree_shape := nth (uint U8 0) sf_structure 0 in
+  if (tree_shape == FXMSS_SHAPE_UNBALANCED) || (tree_shape == FXMSS_SHAPE_BALANCED) then
+    let sk_seed := slice seed 0 16 in
+    let sk_prf := slice seed 16 16 in
+    let pk_seed := slice seed 32 16 in
+    if xmss_node sk_seed (uint U32 0) (uint U32 SPHX_XMSS_HEIGHT) pk_seed
+         (uint U8 (SPHX_LAYER_COUNT - 1)) (uint U64 0) is Some sl_root then
+      let tree_balanced := tree_shape == FXMSS_SHAPE_BALANCED in
+      if fxmss_node sk_seed (uint U64 0) (uint U8 FXMSS_HEIGHT) pk_seed
+           tree_balanced (nth (uint U8 0) sf_structure 1) is Some sf_root then
+        Some ([tuple of sk_seed ++ sk_prf ++ pk_seed ++ sl_root ++ sf_structure ++ sf_root],
+              [tuple of pk_seed ++ sl_root ++ sf_root])
+      else None
+    else None
+  else None.
 
 (* Stateful projection: the stateless root is supplied as
    partner. This does not implement the stateless root computation. *)
@@ -835,5 +859,51 @@ Definition shrincs_sf_verify (message signature ctx : seq UInt8) (shrincs_pubkey
       let message_digest := H_msg_sf R pk_seed sf_root leaf_height leaf_index bound_message in
       if fxmss_pubkey_from_sig leaf_index leaf_height fxmss_signature message_digest pk_seed
         is Some root then root == sf_root else false
+    else false
+  else false.
+
+(* Stateful signing failures propagate; only an unavailable leaf selects the fallback. *)
+Definition shrincs_sign (message ctx : seq UInt8) (shrincs_seckey : Bytes 82)
+    (state_ctr : option UInt64) (opt_rand : option (Bytes 16)) : option (seq UInt8) :=
+  if shrincs_sf_message_domain message ctx then
+    let sk_seed := slice shrincs_seckey 0 16 in
+    let sk_prf := slice shrincs_seckey 16 16 in
+    let pk_seed := slice shrincs_seckey 32 16 in
+    let sl_root := slice shrincs_seckey 48 16 in
+    let sf_structure := slice shrincs_seckey 64 2 in
+    let sf_root := slice shrincs_seckey 66 16 in
+    if shrincs_sf_leaf_select sf_structure state_ctr is Some (leaf_index, leaf_height) then
+      let bound_message := shrincs_sf_bound_message message ctx sl_root in
+      if PRF_msg_sf sk_prf pk_seed leaf_height leaf_index bound_message is Some R then
+        let message_digest := H_msg_sf R pk_seed sf_root leaf_height leaf_index bound_message in
+        let tree_balanced := nth (uint U8 0) sf_structure 0 == FXMSS_SHAPE_BALANCED in
+        if fxmss_sign message_digest sk_seed leaf_index leaf_height pk_seed tree_balanced
+             (nth (uint U8 0) sf_structure 1) is Some fxmss_signature then
+          shrincs_sf_encode leaf_height R leaf_index fxmss_signature
+        else None
+      else None
+    else
+      if slh_dsa_sign (sf_root ++ message) ctx sk_seed sk_prf pk_seed sl_root opt_rand
+        is Some signature then
+        Some (int_to_bytes (uint U8 FXMSS_HEIGHT) 1 ++ signature)
+      else None
+  else None.
+
+Definition shrincs_verify (message signature ctx : seq UInt8) (shrincs_pubkey : Bytes 48)
+    : bool :=
+  if shrincs_sf_message_domain message ctx then
+    let pk_seed := slice shrincs_pubkey 0 16 in
+    let sl_root := slice shrincs_pubkey 16 16 in
+    let sf_root := slice shrincs_pubkey 32 16 in
+    if signature is indicator :: rest then
+      if indicator == uint U8 FXMSS_HEIGHT then
+        slh_dsa_verify (sf_root ++ message) rest ctx pk_seed sl_root
+      else
+        if shrincs_sf_parse signature is Some (leaf_height, R, leaf_index, fxmss_signature) then
+          let bound_message := shrincs_sf_bound_message message ctx sl_root in
+          let message_digest := H_msg_sf R pk_seed sf_root leaf_height leaf_index bound_message in
+          if fxmss_pubkey_from_sig leaf_index leaf_height fxmss_signature message_digest pk_seed
+            is Some root then root == sf_root else false
+        else false
     else false
   else false.
