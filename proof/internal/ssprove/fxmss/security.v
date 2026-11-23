@@ -149,18 +149,9 @@ cbn zeta.
 rewrite /fxmss_eucma_game /fxmss_forger sf_advantage_success.
 rewrite (perfect_Pr (shrincs_fxmss_rom_public_internal_perfect q_s q_h true)).
 rewrite sep_link_assoc.
-rewrite (Adv_perfect_r (forge_reject_perfect shrincs_fxmss_sha256
-  (shrincs_fxmss_resources_of q_s
-  q_h))).
 symmetry.
-have hzrule (G H A : nom_package) :
-    distr.mu (Pr' (A ∘ H)%sep) true = 0 ->
-    Adv G H A = distr.mu (Pr' (A ∘ G)%sep) true.
-{ move=> hz. by rewrite AdvE hz subr0 ger0_norm. }
-apply: hzrule.
-exact: (shrincs_fxmss_canonical_reject_zero (shrincs_fxmss_resources_of q_s q_h) false
-  LA
-  c vc).
+apply: shrincs_fxmss_terminal_single_leg.
+exact: shrincs_fxmss_forger_terminal.
 Qed.
 
 Theorem shrincs_fxmss_bound_bound q_s q_h (LA : Locations)
@@ -381,18 +372,16 @@ Definition shrincs_fxmss_leaf_residual Q (A : nom_package) : R :=
       AdvOf (SMUD_game shrincs_thf wots_c_hash_class (2 ^ 69))
         (R_ud Q s A)).
 
-Lemma shrincs_fxmss_leaf_refinement Q LA c vc :
-  let B := (fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter)%sep in
+Lemma shrincs_fxmss_terminal_leaf_refinement Q (B : nom_package)
+    (VB : ValidPackage (loc B) I_forge A_export B)
+    (hB : shrincs_fxmss_terminal B) :
   Adv (G_forge_full_signature shrincs_fxmss_sha256 Q (keep_paired_free
     shrincs_fxmss_sha256) true)
     (G_forge_reject shrincs_fxmss_sha256 Q true) B <= shrincs_fxmss_leaf_residual Q B.
 Proof.
-cbn zeta.
-set B := (fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter)%sep.
-have VB : ValidPackage (loc B) I_forge A_export B by subst B; exact _.
 have hz : Adv (R_leaf_roots Q false ∘ G_leaf_roots 14)
     (G_forge_reject shrincs_fxmss_sha256 Q true) B = 0 by exact:
-      leaf_ctx_roots_ideal_endpoint.
+      leaf_ctx_roots_terminal_endpoint hB.
 rewrite /shrincs_fxmss_leaf_residual.
 eapply le_trans; first exact: (Adv_triangle
   (G2 := R_leaf_roots Q true ∘ G_leaf_roots 0)).
@@ -409,6 +398,16 @@ apply: hfinish.
 - exact: hz.
 - exact: leaf_context_ud_advantage Q B VB.
 - exact: leaf_ctx_middle_bound Q B VB.
+Qed.
+
+Lemma shrincs_fxmss_leaf_refinement Q LA c vc :
+  let B := (fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter)%sep in
+  Adv (G_forge_full_signature shrincs_fxmss_sha256 Q (keep_paired_free
+    shrincs_fxmss_sha256) true)
+    (G_forge_reject shrincs_fxmss_sha256 Q true) B <= shrincs_fxmss_leaf_residual Q B.
+Proof.
+apply: shrincs_fxmss_terminal_leaf_refinement.
+exact: shrincs_fxmss_forger_terminal.
 Qed.
 
 (** Close the remaining scalar costs without rewriting inside games. *)

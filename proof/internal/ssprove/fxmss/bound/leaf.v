@@ -103,18 +103,54 @@ rewrite Adv_reduction.
 by rewrite -!sep_link_assoc.
 Qed.
 
+Lemma prepared_leaf_terminal_endpoint Q (A : nom_package)
+    (VA : ValidPackage (loc A) I_forge A_export A) (hA : shrincs_fxmss_terminal A) :
+  Adv (R_known_message Q ∘ known_message_coll_filter ∘ G_prepared_leaf 4)
+      (R_leaf_roots Q false ∘ G_leaf_roots 14)
+      A = 0.
+Proof.
+have hzrule (G H B : nom_package) :
+    distr.mu (Pr' (B ∘ G)%sep) true = 0 ->
+    distr.mu (Pr' (B ∘ H)%sep) true = 0 -> Adv G H B = 0.
+{ move=> hg hh. by rewrite AdvE hg hh subr0 normr0. }
+apply: hzrule.
+- exact: prepared_leaf_terminal_reject_zero VA hA.
+- exact: leaf_ctx_roots_terminal_ideal_zero hA.
+Qed.
+
 Lemma prepared_leaf_context_endpoint Q LA c vc :
   Adv (R_known_message Q ∘ known_message_coll_filter ∘ G_prepared_leaf 4)
       (R_leaf_roots Q false ∘ G_leaf_roots 14)
       (fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter) = 0.
 Proof.
-have hzrule (G H A : nom_package) :
-    distr.mu (Pr' (A ∘ G)%sep) true = 0 ->
-    distr.mu (Pr' (A ∘ H)%sep) true = 0 -> Adv G H A = 0.
-{ move=> hg hh. by rewrite AdvE hg hh subr0 normr0. }
-apply: hzrule.
-- exact: prepared_leaf_canonical_reject_zero.
-- exact: leaf_ctx_roots_canonical_ideal_zero.
+apply: prepared_leaf_terminal_endpoint.
+exact: shrincs_fxmss_forger_terminal.
+Qed.
+
+Lemma prepared_leaf_terminal_chain_costs Q (A : nom_package)
+    (VA : ValidPackage (loc A) I_forge A_export A) (hA : shrincs_fxmss_terminal A) :
+  Adv (R_known_message Q ∘ known_message_coll_filter ∘ G_prepared_leaf 2)
+      (R_leaf_roots Q false ∘ G_leaf_roots 14)
+      A <=
+    AdvOf (SMTCR_game shrincs_thf wots_c_hash_class r_chain_tcr_budget)
+      (A ∘
+        R_known_message Q ∘ known_message_coll_filter ∘ R_chain_tcr) +
+    AdvOf (SMPRE_game shrincs_thf wots_c_hash_class r_chain_pre_budget)
+      (A ∘
+        R_known_message Q ∘ known_message_coll_filter ∘ R_chain_pre).
+Proof.
+eapply le_trans; first exact: (Adv_triangle
+  (G2 := R_known_message Q ∘ known_message_coll_filter ∘ G_prepared_leaf 3)).
+apply: lerD.
+- by rewrite prepared_leaf_context_chain_tcr.
+- eapply le_trans; first exact: (Adv_triangle
+    (G2 := R_known_message Q ∘ known_message_coll_filter ∘ G_prepared_leaf 4)).
+  have hsum0 (x y z : R) : x = z -> y = 0 -> x + y <= z.
+  { by move=> -> ->; rewrite addr0. }
+  apply: hsum0.
+  + exact: (prepared_leaf_context_preimage Q
+      A VA).
+  + exact: (prepared_leaf_terminal_endpoint Q A VA hA).
 Qed.
 
 Lemma prepared_leaf_chain_costs Q LA c vc :
@@ -128,16 +164,6 @@ Lemma prepared_leaf_chain_costs Q LA c vc :
       ((fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter) ∘
         R_known_message Q ∘ known_message_coll_filter ∘ R_chain_pre).
 Proof.
-eapply le_trans; first exact: (Adv_triangle
-  (G2 := R_known_message Q ∘ known_message_coll_filter ∘ G_prepared_leaf 3)).
-apply: lerD.
-- by rewrite prepared_leaf_context_chain_tcr.
-- eapply le_trans; first exact: (Adv_triangle
-    (G2 := R_known_message Q ∘ known_message_coll_filter ∘ G_prepared_leaf 4)).
-  have hsum0 (x y z : R) : x = z -> y = 0 -> x + y <= z.
-  { by move=> -> ->; rewrite addr0. }
-  apply: hsum0.
-  + exact: (prepared_leaf_context_preimage Q
-      (fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter) (ltac:(typeclasses eauto))).
-  + exact: (prepared_leaf_context_endpoint Q LA c vc).
+apply: prepared_leaf_terminal_chain_costs.
+exact: shrincs_fxmss_forger_terminal.
 Qed.

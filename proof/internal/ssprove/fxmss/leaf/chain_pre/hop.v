@@ -619,12 +619,11 @@ case: (get_heap h prepared_leaf_st_loc) => [st|]; cbn [code_link assertD getSome
   by rewrite Pr_code_fail /dmargin dlet_null_ext dnullE.
 Qed.
 
-Lemma r_chain_pre_false_canonical_zero Q LA c vc :
-  Pr' ((fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter) ∘
+Lemma r_chain_pre_false_terminal_zero Q (A : nom_package) (hA : shrincs_fxmss_terminal A) :
+  Pr' (A ∘
     (R_known_message Q ∘ known_message_coll_filter ∘ R_chain_pre_false ∘
       SMPRE_game shrincs_thf wots_c_hash_class r_chain_pre_budget false))%sep true = 0.
 Proof.
-rewrite -!sep_link_assoc.
 have hp : disj (R_chain_pre_false : nom_package)
     (SMPRE_game shrincs_thf wots_c_hash_class r_chain_pre_budget false : nom_package)
   by ssprove_separate_solve.
@@ -639,29 +638,39 @@ have hr : disj (R_known_message Q : nom_package)
       SMPRE_game shrincs_thf wots_c_hash_class r_chain_pre_budget false)%share
   by ssprove_separate_solve.
 rewrite -(share_link_sep_link hr).
-have ha : disj (shrincs_fxmss_rom_adapter : nom_package)
-    (R_known_message Q ∘ known_message_coll_filter ∘ R_chain_pre_false ∘
-      SMPRE_game shrincs_thf wots_c_hash_class r_chain_pre_budget false)%share
-  by ssprove_separate_solve.
-rewrite -(share_link_sep_link ha).
-apply: shrincs_fxmss_canonical_zero.
+apply: shrincs_fxmss_terminal_zero hA _.
 move=> [cm sg] h.
-rewrite resolve_link.
-rewrite /shrincs_fxmss_rom_adapter /resolve /= coerce_kleisliE.
-cbn [code_link].
-rewrite Pr_code_get bind_ret resolve_link leaf_ctx_resolve_forge.
+rewrite resolve_link leaf_ctx_resolve_forge.
 apply: leaf_ctx_forge_zero => q h'.
 rewrite leaf_ctx_filter_check resolve_link resolve_r_chain_pre_false_check.
 exact: r_chain_pre_false_check_zero.
+Qed.
+
+Lemma r_chain_pre_false_canonical_zero Q LA c vc :
+  Pr' ((fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter) ∘
+    (R_known_message Q ∘ known_message_coll_filter ∘ R_chain_pre_false ∘
+      SMPRE_game shrincs_thf wots_c_hash_class r_chain_pre_budget false))%sep true = 0.
+Proof.
+apply: r_chain_pre_false_terminal_zero.
+exact: shrincs_fxmss_forger_terminal.
+Qed.
+
+Lemma prepared_leaf_terminal_reject_zero Q (A : nom_package)
+    (VA : ValidPackage (loc A) I_forge A_export A) (hA : shrincs_fxmss_terminal A) :
+  Pr' (A ∘
+    (R_known_message Q ∘ known_message_coll_filter ∘ G_prepared_leaf 4))%sep true = 0.
+Proof.
+rewrite (sep_link_assoc A
+  (R_known_message Q) (known_message_coll_filter ∘ G_prepared_leaf 4)).
+rewrite (perfect_Pr r_chain_pre_false_perfect).
+have hz := r_chain_pre_false_terminal_zero Q A hA.
+by rewrite -!sep_link_assoc in hz |- *.
 Qed.
 
 Lemma prepared_leaf_canonical_reject_zero Q LA c vc :
   Pr' ((fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter) ∘
     (R_known_message Q ∘ known_message_coll_filter ∘ G_prepared_leaf 4))%sep true = 0.
 Proof.
-rewrite (sep_link_assoc (fxmss_forger LA c vc ∘ shrincs_fxmss_rom_adapter)
-  (R_known_message Q) (known_message_coll_filter ∘ G_prepared_leaf 4)).
-rewrite (perfect_Pr r_chain_pre_false_perfect).
-have hz := r_chain_pre_false_canonical_zero Q LA c vc.
-by rewrite -!sep_link_assoc in hz |- *.
+apply: prepared_leaf_terminal_reject_zero.
+exact: shrincs_fxmss_forger_terminal.
 Qed.
