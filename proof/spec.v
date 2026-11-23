@@ -309,10 +309,58 @@ Definition PRF_msg_sf (sk_prf pk_seed : Bytes 16) (leaf_height : UInt8)
 
 (*  WOTS+C algorithms  *)
 
+(* As for WOTS+C, callers supply ordered chain positions below the chain bound. *)
+Definition wots_tw_chain_iter (node : Bytes 16) (start stop : nat) (pk_seed : Bytes 16)
+    (layer : UInt8) (tree_address : UInt64) (keypair_index chain_index : UInt32) : Bytes 16 :=
+  foldl (fun node j =>
+    F pk_seed (WotsTwHash layer tree_address keypair_index chain_index (uint U32 j)) node)
+    node (range start stop).
+
 Definition wots_c_chain_iter (node : Bytes 16) (start stop : nat) (pk_seed : Bytes 16)
     (node_height : UInt8) (node_index : UInt64) (chain_index : UInt32) : Bytes 16 :=
   foldl (fun node j => F pk_seed (WotsCHash node_height node_index chain_index (uint U32 j)) node)
     node (range start stop).
+
+Definition wots_tw_message_to_indexes (message : Bytes 16) : seq nat :=
+  let msg_indexes := base_2b message WOTS_TW_CHAIN_BITS WOTS_TW_CHAIN_COUNT1 in
+  let checksum := WOTS_TW_CHECKSUM_MAX - sumn msg_indexes in
+  let checksum_indexes :=
+    foldl (fun checksum_indexes i =>
+      set_nth 0 checksum_indexes (WOTS_TW_CHAIN_COUNT2 - 1 - i)
+        ((checksum %/ 2 ^ (WOTS_TW_CHAIN_BITS * i)) %% 2 ^ WOTS_TW_CHAIN_BITS))
+      (nseq WOTS_TW_CHAIN_COUNT2 0) (iota 0 WOTS_TW_CHAIN_COUNT2) in
+  msg_indexes ++ checksum_indexes.
+
+Definition wots_tw_pubkey_gen (sk_seed pk_seed : Bytes 16) (layer : UInt8)
+    (tree_address : UInt64) (keypair_index : UInt32) : Bytes 16 :=
+  let wots_pk := [tuple of [seq
+      let sk := PRF pk_seed sk_seed
+        (WotsTwPrf layer tree_address keypair_index (uint U32 i)) in
+      wots_tw_chain_iter sk 0 (2 ^ WOTS_TW_CHAIN_BITS - 1) pk_seed
+        layer tree_address keypair_index (uint U32 i)
+    | i <- iota 0 WOTS_TW_CHAIN_COUNT]] in
+  T_sl pk_seed (WotsTwPk layer tree_address keypair_index) (concat wots_pk).
+
+Definition wots_tw_sign (message sk_seed pk_seed : Bytes 16) (layer : UInt8)
+    (tree_address : UInt64) (keypair_index : UInt32) : Bytes WOTS_TW_CHAINS_SIZE :=
+  let indexes := wots_tw_message_to_indexes message in
+  let signature := [tuple of [seq
+      let sk := PRF pk_seed sk_seed
+        (WotsTwPrf layer tree_address keypair_index (uint U32 i)) in
+      wots_tw_chain_iter sk 0 (nth 0 indexes i) pk_seed
+        layer tree_address keypair_index (uint U32 i)
+    | i <- iota 0 WOTS_TW_CHAIN_COUNT]] in
+  concat signature.
+
+Definition wots_tw_pubkey_from_sig (signature : Bytes WOTS_TW_CHAINS_SIZE)
+    (message pk_seed : Bytes 16) (layer : UInt8) (tree_address : UInt64)
+    (keypair_index : UInt32) : Bytes 16 :=
+  let indexes := wots_tw_message_to_indexes message in
+  let wots_pk := [tuple of [seq
+      wots_tw_chain_iter (slice signature (i * 16) 16) (nth 0 indexes i)
+        (2 ^ WOTS_TW_CHAIN_BITS - 1) pk_seed layer tree_address keypair_index (uint U32 i)
+    | i <- iota 0 WOTS_TW_CHAIN_COUNT]] in
+  T_sl pk_seed (WotsTwPk layer tree_address keypair_index) (concat wots_pk).
 
 Definition wots_c_grind_to_constant_sum (pk_seed : Bytes 16) (message_digest : Bytes 32)
     (node_height : UInt8) (node_index : UInt64) : option (UInt16 * seq nat) :=
