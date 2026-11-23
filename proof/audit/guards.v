@@ -2938,3 +2938,327 @@ Check (Shrincs.internal.ssprove.fxmss.guard.prepared.prepared_leaf_sign_no_setup
   AdvOf (fun b => Shrincs.internal.ssprove.fxmss.leaf.prepared.G_prepared_leaf
     (if b then r0 else r1))
     (guard_calls (known_message_sign, ('nat, 'option leaf_opening_signature)) 0 1 answer) = 0%R).
+
+(* Full SHRINCS path-selection protocol guards. *)
+From Shrincs.internal.ssprove.lib Require Import guard.path_rom.
+From Shrincs.internal.ssprove.shrincs Require Import guard.path_rom.
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_gen_no_setup :
+  forall (S0 : path_rom.path_rom_scheme) (q_s q_h : nat) (sp : path_rom.ps_Setup S0) (answer : bool),
+         AdvOf (Shrincs.games.path_rom.EUCMA_game S0 q_s q_h)
+           (guard_calls (path_rom.GEN, (path_rom.ps_Setup S0, path_rom.ps_Pk S0)) sp 1 answer) =
+         0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_gen_over_budget :
+  forall (S0 : path_rom.path_rom_scheme) (q_s q_h : nat) (sp : path_rom.ps_Setup S0) (answer : bool),
+         AdvOf (Shrincs.games.path_rom.EUCMA_game S0 q_s q_h)
+           (guard_calls (path_rom.GEN, (path_rom.ps_Setup S0, path_rom.ps_Pk S0)) sp 2 answer) =
+         0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_sign_no_setup :
+  forall (S0 : path_rom.path_rom_scheme) (q_s q_h : nat) (cm : path_rom.ps_Msg S0 × 'bool) (answer : bool),
+         AdvOf (Shrincs.games.path_rom.EUCMA_game S0 q_s q_h)
+           (guard_calls (path_rom.SIGN, (path_rom.ps_Msg S0 × 'bool, 'option (path_rom.ps_Sig S0))) cm 1 answer) =
+         0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_sign_repeated_no_setup :
+  forall (S0 : path_rom.path_rom_scheme) (q_s q_h : nat) (cm : path_rom.ps_Msg S0 × 'bool) (answer : bool),
+         AdvOf (Shrincs.games.path_rom.EUCMA_game S0 q_s q_h)
+           (guard_calls (path_rom.SIGN, (path_rom.ps_Msg S0 × 'bool, 'option (path_rom.ps_Sig S0))) cm q_s.+1 answer) =
+         0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_hash_no_setup :
+  forall (S0 : path_rom.path_rom_scheme) (q_s q_h : nat) (x : path_rom.ps_Hin S0) (answer : bool),
+         AdvOf (Shrincs.games.path_rom.EUCMA_game S0 q_s q_h)
+           (guard_calls (path_rom.HASH, (path_rom.ps_Hin S0, 'option (path_rom.ps_Hout S0))) x 1 answer) =
+         0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_hash_over_budget :
+  forall (S0 : path_rom.path_rom_scheme) (q_s q_h : nat) (x : path_rom.ps_Hin S0) (answer : bool),
+         AdvOf (Shrincs.games.path_rom.EUCMA_game S0 q_s q_h)
+           (guard_calls (path_rom.HASH, (path_rom.ps_Hin S0, 'option (path_rom.ps_Hout S0))) x q_h.+1 answer) =
+         0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_forge_no_setup :
+  forall (S0 : path_rom.path_rom_scheme) (q_s q_h : nat) (candidate :
+                                                           path_rom.ps_Msg S0 ×
+                                                           path_rom.ps_Sig S0)
+         (answer : bool),
+         AdvOf (Shrincs.games.path_rom.EUCMA_game S0 q_s q_h)
+           (guard_calls (path_rom.FORGE, (path_rom.ps_Msg S0 × path_rom.ps_Sig S0, 'bool)) candidate 1
+              answer) =
+         0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_terminal_no_key :
+  forall (S : path_rom.path_rom_scheme) (bit : bool) (candidate : path_rom.ps_Msg S × path_rom.ps_Sig S)
+         (T : choiceType) (k : bool -> raw_code T) (h : heap),
+         get_heap h (path_rom.ps_st_loc S) = None
+         -> Pr_code (x ← path_rom.forge_body S bit candidate ;;
+                    k x) h = dnull).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_forge_repeated_no_setup :
+  forall (S0 : path_rom.path_rom_scheme) (q_s q_h : nat) (candidate :
+                                                           path_rom.ps_Msg S0 ×
+                                                           path_rom.ps_Sig S0)
+         (answer : bool),
+         AdvOf (Shrincs.games.path_rom.EUCMA_game S0 q_s q_h)
+           (guard_calls (path_rom.FORGE, (path_rom.ps_Msg S0 × path_rom.ps_Sig S0, 'bool)) candidate 2
+              answer) =
+         0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_sign_budget_abort :
+  forall (S : path_rom.path_rom_scheme) (q_s : nat) (cm : path_rom.ps_Msg S × 'bool)
+         (h : heap) (st : path_rom.ps_Sk S × path_rom.ps_Pk S),
+         get_heap h (path_rom.ps_st_loc S) = Some st
+         -> get_heap h path_rom.ps_done_loc = false
+           -> q_s <= get_heap h path_rom.ps_scnt_loc
+             -> Pr_code (path_rom.sign_body S q_s cm) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_hash_budget_abort :
+  forall (S : path_rom.path_rom_scheme) (q_h : nat) (x : path_rom.ps_Hin S)
+         (h : heap) (st : path_rom.ps_Sk S × path_rom.ps_Pk S),
+         get_heap h (path_rom.ps_st_loc S) = Some st
+         -> get_heap h path_rom.ps_done_loc = false
+           -> q_h <= get_heap h path_rom.ps_hcnt_loc
+             -> Pr_code (path_rom.hash_body S q_h x) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_forge_budget_abort :
+  forall (S : path_rom.path_rom_scheme) (bit : bool) (candidate : path_rom.ps_Msg S × path_rom.ps_Sig S)
+         (h : heap) (st : path_rom.ps_Sk S × path_rom.ps_Pk S),
+         get_heap h (path_rom.ps_st_loc S) = Some st
+         -> get_heap h path_rom.ps_done_loc = true
+           -> Pr_code (path_rom.forge_body S bit candidate) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_gen_invalid :
+  forall (S : path_rom.path_rom_scheme) (sp : path_rom.ps_Setup S),
+         ~~ path_rom.ps_setup_valid S sp -> path_rom.gen_body S sp = fail).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_gen_twice_abort :
+  forall (S : path_rom.path_rom_scheme) (sp : path_rom.ps_Setup S) (h : heap)
+         (st : path_rom.ps_Sk S × path_rom.ps_Pk S),
+         get_heap h (path_rom.ps_st_loc S) = Some st
+         -> Pr_code (path_rom.gen_body S sp) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_sign_no_key :
+  forall (S : path_rom.path_rom_scheme) (q_s : nat) (cm : path_rom.ps_Msg S × 'bool) (h : heap),
+         get_heap h (path_rom.ps_st_loc S) = None
+         -> Pr_code (path_rom.sign_body S q_s cm) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_hash_only :
+  forall (S : path_rom.path_rom_scheme) (q_s q_h : nat)
+    (x : path_rom.ps_Hin S) (n : nat) (answer : bool),
+  AdvOf (Shrincs.games.path_rom.EUCMA_game S q_s q_h)
+    (guard_calls (path_rom.HASH, (path_rom.ps_Hin S, 'option (path_rom.ps_Hout S))) x n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_gen_after_forge :
+  forall (S : path_rom.path_rom_scheme) (sp : path_rom.ps_Setup S) (h : heap),
+         get_heap h path_rom.ps_done_loc = true -> Pr_code (path_rom.gen_body S sp) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_sign_after_forge :
+  forall (S : path_rom.path_rom_scheme) (q_s : nat) (cm : path_rom.ps_Msg S × 'bool) (h : heap),
+         get_heap h path_rom.ps_done_loc = true
+         -> Pr_code (path_rom.sign_body S q_s cm) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_hash_after_forge :
+  forall (S : path_rom.path_rom_scheme) (q_h : nat) (x : path_rom.ps_Hin S) (h : heap),
+         get_heap h path_rom.ps_done_loc = true -> Pr_code (path_rom.hash_body S q_h x) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_forge_after_forge :
+  forall (S : path_rom.path_rom_scheme) (b : bool) (candidate : path_rom.ps_Msg S × path_rom.ps_Sig S)
+         (h : heap),
+         get_heap h path_rom.ps_done_loc = true
+         -> Pr_code (path_rom.forge_body S b candidate) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_forge_false :
+  forall (S : path_rom.path_rom_scheme) (candidate : path_rom.ps_Msg S × path_rom.ps_Sig S)
+    (h : heap),
+  dfst (Pr_code (path_rom.forge_body S false candidate) h) true = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_forger_run :
+  forall (S : path_rom.path_rom_scheme) (LA : Locations)
+    (c : raw_code (path_rom.ps_Msg S × path_rom.ps_Sig S))
+    (vc : ValidCode LA (path_rom.I_EUCMA_prefix S) c),
+  resolve (val (path_rom.canonical_forger S LA c vc)) RUN tt = path_rom.measure S c).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_resolve_forge :
+  forall (S : path_rom.path_rom_scheme) (q_s q_h : nat) (b : bool)
+    (candidate : path_rom.ps_Msg S × path_rom.ps_Sig S),
+  resolve (val (path_rom.EUCMA_game S q_s q_h b))
+    (mkopsig path_rom.FORGE (path_rom.ps_Msg S × path_rom.ps_Sig S) 'bool) candidate =
+  path_rom.forge_body S b candidate).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_measure_false :
+  forall (S : path_rom.path_rom_scheme) (q_s q_h : nat)
+    (c : raw_code (path_rom.ps_Msg S × path_rom.ps_Sig S)) (h : heap),
+  dfst (Pr_code (code_link (path_rom.measure S c)
+    (val (path_rom.EUCMA_game S q_s q_h false))) h) true = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_measure_rename :
+  forall (S : path_rom.path_rom_scheme) (pi : fperm.FPerm.fperm_of (Phant atom))
+    (c : raw_code (path_rom.ps_Msg S × path_rom.ps_Sig S)),
+  pi ∙ path_rom.measure S c = path_rom.measure S (pi ∙ c)).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_ideal_zero :
+  forall (S : path_rom.path_rom_scheme) (q_s q_h : nat) (LA : Locations)
+    (c : raw_code (path_rom.ps_Msg S × path_rom.ps_Sig S))
+    (vc : ValidCode LA (path_rom.I_EUCMA_prefix S) c),
+  Pr' (path_rom.canonical_forger S LA c vc ∘
+    path_rom.EUCMA_game S q_s q_h false)%sep true = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_advantage_success :
+  forall (S : path_rom.path_rom_scheme) (q_s q_h : nat) (LA : Locations)
+    (c : raw_code (path_rom.ps_Msg S × path_rom.ps_Sig S))
+    (vc : ValidCode LA (path_rom.I_EUCMA_prefix S) c),
+  AdvOf (path_rom.EUCMA_game S q_s q_h) (path_rom.canonical_forger S LA c vc) =
+  Pr' (path_rom.canonical_forger S LA c vc ∘
+    path_rom.EUCMA_game S q_s q_h true)%sep true).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_forge_ignore :
+  forall (S : path_rom.path_rom_scheme) (candidate : path_rom.ps_Msg S × path_rom.ps_Sig S)
+    (T : choice_type) (c : raw_code T),
+  bind (path_rom.forge_body S true candidate) (fun _ => c) =
+  bind (path_rom.forge_body S false candidate) (fun _ => c)).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_sign_domain_refusal :
+  forall (S : path_rom.path_rom_scheme) (q_s : nat) (q : path_rom.ps_Msg S × 'bool)
+    (h : heap) (st : path_rom.ps_Sk S × path_rom.ps_Pk S),
+  get_heap h (path_rom.ps_st_loc S) = Some st ->
+  get_heap h path_rom.ps_done_loc = false ->
+  (get_heap h path_rom.ps_scnt_loc < q_s)%N ->
+  ~~ path_rom.ps_message_valid S q.1 ->
+  Pr_code (path_rom.sign_body S q_s q) h =
+    Pr_code (ret None)
+      (set_heap (set_heap h path_rom.ps_scnt_loc (get_heap h path_rom.ps_scnt_loc).+1)
+        (path_rom.ps_log_loc S) (q.1 :: get_heap h (path_rom.ps_log_loc S)))).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_sign_transition :
+  forall (S : path_rom.path_rom_scheme) (q_s : nat) (q : path_rom.ps_Msg S × 'bool)
+    (h : heap) (st : path_rom.ps_Sk S × path_rom.ps_Pk S),
+  get_heap h (path_rom.ps_st_loc S) = Some st ->
+  get_heap h path_rom.ps_done_loc = false ->
+  (get_heap h path_rom.ps_scnt_loc < q_s)%N ->
+  path_rom.ps_message_valid S q.1 ->
+  Pr_code (path_rom.sign_body S q_s q) h =
+  Pr_code
+    ('(sk', (query, aux)) ← path_rom.ps_sign_prepare S st.1 q.1 q.2 ;;
+     #put path_rom.ps_st_loc S := Some (sk', st.2) ;;
+     md ← path_rom.optional_lookup S query ;;
+     ret (path_rom.ps_sign_finish S aux md))
+    (set_heap (set_heap h path_rom.ps_scnt_loc (get_heap h path_rom.ps_scnt_loc).+1)
+      (path_rom.ps_log_loc S) (q.1 :: get_heap h (path_rom.ps_log_loc S)))).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_check_replay :
+  forall (S : path_rom.path_rom_scheme) (cm : path_rom.ps_Msg S)
+    (sig : path_rom.ps_Sig S) (h : heap),
+  cm \in get_heap h (path_rom.ps_log_loc S) ->
+  dfst (Pr_code (path_rom.check_body S (cm,sig)) h) true = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_return_logged :
+  forall (T : choice_type) (v w : T) (S : path_rom.path_rom_scheme)
+    (cm : path_rom.ps_Msg S) (h h' : heap),
+  cm \in get_heap h (path_rom.ps_log_loc S) ->
+  cm \notin get_heap h' (path_rom.ps_log_loc S) ->
+  Pr_code (ret v) h (w,h') = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_sign_log :
+  forall (S : path_rom.path_rom_scheme) (q_s : nat) (q : path_rom.ps_Msg S × 'bool)
+    (h : heap) (response : 'option (path_rom.ps_Sig S)) (h' : heap),
+  q.1 \notin get_heap h' (path_rom.ps_log_loc S) ->
+  Pr_code (path_rom.sign_body S q_s q) h (response,h') = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.path_rom.ps_attempt_replay :
+  forall (S : path_rom.path_rom_scheme) (q_s : nat) (cm : path_rom.ps_Msg S)
+    (stateless : bool) (h : heap) (response : 'option (path_rom.ps_Sig S))
+    (h' : heap) (sig : path_rom.ps_Sig S),
+  Pr_code (path_rom.sign_body S q_s (cm,stateless)) h (response,h') != 0%R ->
+  dfst (Pr_code (path_rom.forge_body S true (cm,sig)) h') true = 0%R).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_forge_no_setup :
+  forall (hedged : bool) (q_s q_h : nat)
+    (candidate : shrincs_message × shrincs_signature) (answer : bool),
+  AdvOf (shrincs_eucma_game hedged q_s q_h)
+    (guard_calls (path_rom.FORGE, (shrincs_message × shrincs_signature, 'bool))
+      candidate 1 answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_advantage_success :
+  forall (hedged : bool) (q_s q_h : nat) (LA : Locations)
+    (c : raw_code (shrincs_message × shrincs_signature))
+    (vc : ValidCode LA (path_rom.I_EUCMA_prefix (shrincs_rom_scheme hedged)) c),
+  AdvOf (shrincs_eucma_game hedged q_s q_h) (shrincs_forger hedged LA c vc) =
+  Pr' (shrincs_forger hedged LA c vc ∘ shrincs_eucma_game hedged q_s q_h true)%sep true).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_stateful_prepare :
+  forall (hedged : bool) (sk : shrincs_secret) (cm : shrincs_message),
+  (shrincs_sign_prepare hedged sk cm false :
+    raw_code (shrincs_secret × ('option fxmss_sf_hash_input × shrincs_sign_aux))) =
+  ret (fxmss_sf_sign_next sk cm,
+    (fxmss_sf_sign_query sk cm, (sk, (cm, (false, None)))))).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_stateless_prepare :
+  forall (hedged : bool) (sk : shrincs_secret) (cm : shrincs_message),
+  (shrincs_sign_prepare hedged sk cm true :
+    raw_code (shrincs_secret × ('option fxmss_sf_hash_input × shrincs_sign_aux))) =
+  (opt_rand ← (if hedged then r ← dBytes 16 ;; ret (Some r) else ret None) ;;
+   ret (sk, (None, (sk, (cm, (true, opt_rand))))))).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_stateful_exhausted :
+  forall (hedged : bool) (sk : shrincs_secret) (cm : shrincs_message),
+  spec.shrincs_sf_leaf_select (spec.slice sk.1 64 2) sk.2 = None ->
+  (shrincs_sign_prepare hedged sk cm false :
+    raw_code (shrincs_secret × ('option fxmss_sf_hash_input × shrincs_sign_aux))) =
+  ret ((sk.1, None), (None, (sk, (cm, (false, None)))))).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_stateful_refusal :
+  forall (sk : shrincs_secret) (cm : shrincs_message) (opt_rand : option (bytes 16)),
+  shrincs_sign_finish (sk, (cm, (false, opt_rand))) None = None).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_stateful_finish :
+  forall (sk : shrincs_secret) (cm : shrincs_message) (opt_rand : option (bytes 16))
+    (md : bytes 32),
+  shrincs_sign_finish (sk, (cm, (false, opt_rand))) (Some md) =
+  shrincs_sf_sign_with_digest cm.2 cm.1 sk.1 sk.2 md).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_stateless_finish :
+  forall (sk : shrincs_secret) (cm : shrincs_message) (opt_rand : option (bytes 16))
+    (md : option (bytes 32)),
+  shrincs_sign_finish (sk, (cm, (true, opt_rand))) md =
+  spec.shrincs_sign cm.2 cm.1 sk.1 None opt_rand).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_stateless_verify_query :
+  forall (pk : bytes 48) (cm : shrincs_message) (rest : shrincs_signature),
+  fxmss_sf_verify_query pk cm (spec.uint jasmin_wsize.U8 spec.FXMSS_HEIGHT :: rest) = None).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_stateless_verify_finish :
+  forall (pk : bytes 48) (cm : shrincs_message) (rest : shrincs_signature),
+  shrincs_verify_finish pk cm (spec.uint jasmin_wsize.U8 spec.FXMSS_HEIGHT :: rest) None =
+  spec.shrincs_verify cm.2 (spec.uint jasmin_wsize.U8 spec.FXMSS_HEIGHT :: rest) cm.1 pk).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_stateful_parse_refusal :
+  forall (pk : bytes 48) (cm : shrincs_message) (indicator : 'word jasmin_wsize.U8)
+    (rest : shrincs_signature),
+  indicator != spec.uint jasmin_wsize.U8 spec.FXMSS_HEIGHT ->
+  fxmss_sf_verify_query pk cm (indicator :: rest) = None ->
+  shrincs_verify_finish pk cm (indicator :: rest) None = false).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_empty_signature :
+  forall (pk : bytes 48) (cm : shrincs_message) (md : option (bytes 32)),
+  shrincs_verify_finish pk cm [::] md = false).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_sign_stateful_transition :
+  forall (hedged : bool) (q_s : nat) (cm : shrincs_message)
+    (h : heap) (st : shrincs_secret × bytes 48),
+  get_heap h (path_rom.ps_st_loc (shrincs_rom_scheme hedged)) = Some st ->
+  get_heap h path_rom.ps_done_loc = false ->
+  (get_heap h path_rom.ps_scnt_loc < q_s)%N ->
+  fxmss_sf_message_valid cm ->
+  Pr_code (path_rom.sign_body (shrincs_rom_scheme hedged) q_s (cm,false)) h =
+  Pr_code
+    (md ← path_rom.optional_lookup (shrincs_rom_scheme hedged)
+      (fxmss_sf_sign_query st.1 cm) ;;
+     ret (shrincs_sign_finish (st.1, (cm, (false, None))) md))
+    (set_heap
+      (set_heap (set_heap h path_rom.ps_scnt_loc (get_heap h path_rom.ps_scnt_loc).+1)
+        (path_rom.ps_log_loc (shrincs_rom_scheme hedged))
+        (cm :: get_heap h (path_rom.ps_log_loc (shrincs_rom_scheme hedged))))
+      (path_rom.ps_st_loc (shrincs_rom_scheme hedged))
+      (Some (fxmss_sf_sign_next st.1 cm, st.2)))).
