@@ -122,23 +122,54 @@ Definition base_2b (x : seq UInt8) (b outlen : nat) : seq nat :=
 (*  Parameters  *)
 Definition WOTS_C_CHAIN_BITS : nat := 4.
 
+Definition WOTS_TW_CHAIN_BITS : nat := 4.
+Definition SPHX_LAYER_COUNT : nat := 5.
+Definition SPHX_XMSS_HEIGHT : nat := 9.
+Definition SPHX_FORS_HEIGHT : nat := 13.
+Definition SPHX_FORS_COUNT : nat := 10.
 Definition FXMSS_HEIGHT : nat := 255.
 
 (*  Derived constants  *)
+Definition WOTS_TW_CHAIN_COUNT1 : nat := ceildiv 128 WOTS_TW_CHAIN_BITS.
+Definition WOTS_TW_CHECKSUM_MAX : nat :=
+  WOTS_TW_CHAIN_COUNT1 * (2 ^ WOTS_TW_CHAIN_BITS - 1).
+Definition WOTS_TW_CHAIN_COUNT2 : nat :=
+  ceildiv (Z.to_nat (Z.log2 (Z.of_nat WOTS_TW_CHECKSUM_MAX)) + 1) WOTS_TW_CHAIN_BITS.
+Definition WOTS_TW_CHAIN_COUNT : nat := WOTS_TW_CHAIN_COUNT1 + WOTS_TW_CHAIN_COUNT2.
+Definition WOTS_TW_CHAINS_SIZE : nat := WOTS_TW_CHAIN_COUNT * 16.
 Definition WOTS_C_CHAIN_COUNT : nat := ceildiv 128 WOTS_C_CHAIN_BITS.
 Definition WOTS_C_CHAINS_SIZE : nat := WOTS_C_CHAIN_COUNT * 16.
 Definition WOTS_C_CONSTANT_SUM : nat :=
   ceildiv (WOTS_C_CHAIN_COUNT * (2 ^ WOTS_C_CHAIN_BITS - 1)) 2.
 
+Definition SPHX_XMSS_SIGNATURE_SIZE : nat := WOTS_TW_CHAINS_SIZE + 16 * SPHX_XMSS_HEIGHT.
+Definition HYPERTREE_SIGNATURE_SIZE : nat := SPHX_LAYER_COUNT * SPHX_XMSS_SIGNATURE_SIZE.
 Definition FXMSS_SIGNATURE_SIZE_MIN : nat := 2 + WOTS_C_CHAINS_SIZE + 16.
 Definition FXMSS_SIGNATURE_SIZE_MAX : nat := 2 + WOTS_C_CHAINS_SIZE + 16 * FXMSS_HEIGHT.
 Definition SHRINCS_SF_SIGNATURE_SIZE_MIN : nat := 1 + 16 + 1 + FXMSS_SIGNATURE_SIZE_MIN.
 Definition SHRINCS_SF_SIGNATURE_SIZE_MAX : nat := 1 + 16 + 8 + FXMSS_SIGNATURE_SIZE_MAX.
 
+Definition FORS_DIGEST_SIZE : nat := ceildiv (SPHX_FORS_COUNT * SPHX_FORS_HEIGHT) 8.
+Definition FORS_SIGNATURE_SIZE : nat := 16 * SPHX_FORS_COUNT * (SPHX_FORS_HEIGHT + 1).
+Definition SPHX_TREE_INDEX_BITS : nat := SPHX_XMSS_HEIGHT * (SPHX_LAYER_COUNT - 1).
+Definition SPHX_DIGEST_TREE_INDEX_SIZE : nat := ceildiv SPHX_TREE_INDEX_BITS 8.
+Definition SPHX_DIGEST_LEAF_INDEX_SIZE : nat := ceildiv SPHX_XMSS_HEIGHT 8.
+Definition SPHX_DIGEST_PREFIX_SIZE : nat :=
+  FORS_DIGEST_SIZE + SPHX_DIGEST_TREE_INDEX_SIZE + SPHX_DIGEST_LEAF_INDEX_SIZE.
+Definition SPHX_SIGNATURE_SIZE : nat := 16 + FORS_SIGNATURE_SIZE + HYPERTREE_SIGNATURE_SIZE.
+Definition SHRINCS_SL_SIGNATURE_SIZE : nat := 1 + SPHX_SIGNATURE_SIZE.
+
 Definition FXMSS_SHAPE_UNBALANCED : UInt8 := uint U8 0.
 Definition FXMSS_SHAPE_BALANCED : UInt8 := uint U8 1.
 
 (*  ADRS type flags  *)
+Definition SL_WOTS_TW_HASH : UInt8 := uint U8 0.
+Definition SL_WOTS_TW_PK : UInt8 := uint U8 1.
+Definition SL_XMSS_TREE : UInt8 := uint U8 2.
+Definition SL_FORS_TREE : UInt8 := uint U8 3.
+Definition SL_FORS_ROOTS : UInt8 := uint U8 4.
+Definition SL_WOTS_TW_PRF : UInt8 := uint U8 5.
+Definition SL_FORS_PRF : UInt8 := uint U8 6.
 Definition SF_WOTS_C_HASH : UInt8 := uint U8 16.
 Definition SF_WOTS_C_PK : UInt8 := uint U8 17.
 Definition SF_FXMSS_TREE : UInt8 := uint U8 18.
@@ -162,6 +193,13 @@ Definition pack (height : UInt8) (index : UInt64) (address_type : UInt8)
 
 (* One constructor per address class, its fields in the order of the Python dataclass. *)
 Inductive Address :=
+  | WotsTwHash (height : UInt8) (index : UInt64) (keypair_index chain_index hash_index : UInt32)
+  | WotsTwPrf (height : UInt8) (index : UInt64) (keypair_index chain_index : UInt32)
+  | WotsTwPk (height : UInt8) (index : UInt64) (keypair_index : UInt32)
+  | XmssTree (height : UInt8) (index : UInt64) (tree_height tree_index : UInt32)
+  | ForsTree (height : UInt8) (index : UInt64) (keypair_index tree_height tree_index : UInt32)
+  | ForsRoots (height : UInt8) (index : UInt64) (keypair_index : UInt32)
+  | ForsPrf (height : UInt8) (index : UInt64) (keypair_index tree_index : UInt32)
   | WotsCHash (height : UInt8) (index : UInt64) (chain_index hash_index : UInt32)
   | WotsCPrf (height : UInt8) (index : UInt64) (tree_balanced : bool) (tree_depth : UInt8)
       (chain_index : UInt32)
@@ -171,6 +209,20 @@ Inductive Address :=
 
 Definition to_bytes (self : Address) : Bytes 22 :=
   match self with
+  | WotsTwHash height index keypair_index chain_index hash_index =>
+      pack height index SL_WOTS_TW_HASH keypair_index chain_index hash_index
+  | WotsTwPrf height index keypair_index chain_index =>
+      pack height index SL_WOTS_TW_PRF keypair_index chain_index (uint U32 0)
+  | WotsTwPk height index keypair_index =>
+      pack height index SL_WOTS_TW_PK keypair_index (uint U32 0) (uint U32 0)
+  | XmssTree height index tree_height tree_index =>
+      pack height index SL_XMSS_TREE (uint U32 0) tree_height tree_index
+  | ForsTree height index keypair_index tree_height tree_index =>
+      pack height index SL_FORS_TREE keypair_index tree_height tree_index
+  | ForsRoots height index keypair_index =>
+      pack height index SL_FORS_ROOTS keypair_index (uint U32 0) (uint U32 0)
+  | ForsPrf height index keypair_index tree_index =>
+      pack height index SL_FORS_PRF keypair_index (uint U32 0) tree_index
   | WotsCHash height index chain_index hash_index =>
       pack height index SF_WOTS_C_HASH (uint U32 0) chain_index hash_index
   | WotsCPrf height index tree_balanced tree_depth chain_index =>

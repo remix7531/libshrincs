@@ -24,6 +24,20 @@ Import PackageNotation.
 (* The six fields that Address.to_bytes hands to pack, per address class. *)
 Definition tweak_of (ADRS : Address) : tweak :=
   match ADRS with
+  | WotsTwHash height index keypair_index chain_index hash_index =>
+      (height, index, SL_WOTS_TW_HASH, keypair_index, chain_index, hash_index)
+  | WotsTwPrf height index keypair_index chain_index =>
+      (height, index, SL_WOTS_TW_PRF, keypair_index, chain_index, uint U32 0)
+  | WotsTwPk height index keypair_index =>
+      (height, index, SL_WOTS_TW_PK, keypair_index, uint U32 0, uint U32 0)
+  | XmssTree height index tree_height tree_index =>
+      (height, index, SL_XMSS_TREE, uint U32 0, tree_height, tree_index)
+  | ForsTree height index keypair_index tree_height tree_index =>
+      (height, index, SL_FORS_TREE, keypair_index, tree_height, tree_index)
+  | ForsRoots height index keypair_index =>
+      (height, index, SL_FORS_ROOTS, keypair_index, uint U32 0, uint U32 0)
+  | ForsPrf height index keypair_index tree_index =>
+      (height, index, SL_FORS_PRF, keypair_index, uint U32 0, tree_index)
   | WotsCHash height index chain_index hash_index =>
       (height, index, SF_WOTS_C_HASH, uint U32 0, chain_index, hash_index)
   | WotsCPrf height index tree_balanced tree_depth chain_index =>
