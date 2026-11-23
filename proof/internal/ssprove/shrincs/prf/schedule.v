@@ -393,6 +393,24 @@ Lemma shrincs_prf_queries_mem pp b d as_ layers leaves chains
      fors_trees fors_leaves fors_secrets))%B.
 Proof. by rewrite /shrincs_prf_queries !mem_cat orbA. Qed.
 
+Lemma shrincs_prf_queries_nonempty pp b d as_ layers leaves chains
+    fors_layer fors_trees fors_leaves fors_secrets :
+  0 < fors_trees -> 0 < fors_leaves -> 0 < fors_secrets ->
+  shrincs_prf_queries pp b d as_ layers leaves chains
+    fors_layer fors_trees fors_leaves fors_secrets != [::].
+Proof.
+move=> ht hk hn.
+by rewrite -size_eq0 -lt0n shrincs_prf_queries_size !addn_gt0 !muln_gt0
+  ht hk hn !andbT !orbT.
+Qed.
+
+Lemma shrincs_prf_power_positive height : 0 < 2 ^ height.
+Proof. by rewrite expn_gt0. Qed.
+
+Lemma shrincs_prf_forest_positive forests height :
+  0 < forests -> 0 < forests * 2 ^ height.
+Proof. by move=> hf; rewrite muln_gt0 hf shrincs_prf_power_positive. Qed.
+
 Definition shrincs_prf_schedule pp b d :=
   shrincs_prf_queries pp b (uint U8 d) (shrincs_fxmss_schedule (b, d))
     [:: (uint U8 0, 2 ^ 36); (uint U8 1, 2 ^ 27); (uint U8 2, 2 ^ 18);
@@ -430,4 +448,14 @@ exact (@shrincs_prf_queries_uniq pp b (uint U8 d) (shrincs_fxmss_schedule (b, d)
   (@shrincs_prf_power_word_bound U64 36 isT)
   (@shrincs_prf_power_word_bound U32 9 isT)
   (@shrincs_prf_product_word_bound U32 10 13 4 isT isT)).
+Qed.
+
+Corollary shrincs_prf_schedule_nonempty pp b d : shrincs_prf_schedule pp b d != [::].
+Proof.
+exact (@shrincs_prf_queries_nonempty pp b (uint U8 d) (shrincs_fxmss_schedule (b, d))
+  [:: (uint U8 0, 2 ^ 36); (uint U8 1, 2 ^ 27); (uint U8 2, 2 ^ 18);
+      (uint U8 3, 2 ^ 9); (uint U8 4, 2 ^ 0)] (2 ^ 9) 35
+  (uint U8 0) (2 ^ 36) (2 ^ 9) (10 * 2 ^ 13)
+  (shrincs_prf_power_positive 36) (shrincs_prf_power_positive 9)
+  (@shrincs_prf_forest_positive 10 13 isT)).
 Qed.
