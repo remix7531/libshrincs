@@ -195,3 +195,39 @@ change (⊢ ⦃ fun '(t0,t1) => shrincs_stateless_inv q_s 0 (t0,t1) ⦄
  move=> t0 t1 [-> hinv]. split; last exact hinv.
  by rewrite shrincs_stateless_signature.
  Qed.
+
+Lemma shrincs_stateless_sign_factor hedged q_s request :
+  ⊢ ⦃ fun '(s0,s1) => s0=s1 ⦄
+    shrincs_prf_sign_body (fun _ => shrincs_prf_randomizer) hedged q_s request ≈
+    (st ← shrincs_stateless_sign_prefix q_s request.1 ;;
+     shrincs_stateless_full_tail hedged request st) ⦃ eq ⦄.
+Proof.
+rewrite /shrincs_prf_sign_body /shrincs_stateless_sign_prefix.
+cbn [bind].
+ssprove_sync_eq.
+move=> st.
+eapply r_transR; first exact: r_bind_assertD_sym.
+ssprove_sync_eq.
+move=> hs.
+cbn [bind].
+ssprove_sync_eq.
+move=> done.
+eapply r_transR; first exact: r_bind_assertD_sym.
+ssprove_sync_eq.
+move=> hd.
+cbn [bind].
+ssprove_sync_eq.
+move=> count.
+eapply r_transR; first exact: r_bind_assertD_sym.
+ssprove_sync_eq.
+move=> hc.
+cbn [bind].
+ssprove_sync_eq.
+ssprove_sync_eq.
+move=> log.
+cbn [bind].
+ssprove_sync_eq.
+cbn [bind].
+case: (getSome st hs) => table [kp [pk [sp next]]].
+apply rreflexivity_rule.
+Qed.
