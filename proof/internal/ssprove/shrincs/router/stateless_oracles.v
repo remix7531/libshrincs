@@ -218,3 +218,113 @@ case hv: (verdict && shrincs_stateless_route signature).
   by rewrite hs.
 - by rewrite shrincs_stateless_empty_verify andbF.
 Qed.
+
+Lemma shrincs_stateless_inv_charge q_s count s0 s1 :
+  shrincs_stateless_inv q_s 0 (s0,s1) ->
+  get_heap s0 path_rom.ps_scnt_loc = count ->
+  count < q_s ->
+  shrincs_stateless_inv q_s 1
+    (set_heap s0 path_rom.ps_scnt_loc count.+1,
+     set_heap s1 path_rom.ps_scnt_loc count.+1).
+Proof.
+move=> [[[[[hi hs] hr] hl] hc] hd] hcount hbound.
+cbv beta iota delta [rel_app get_side fst snd] in hs, hr, hl, hc, hd.
+rewrite hcount addn0 in hc.
+have hi' : heap_ignore shrincs_stateless_private
+    (set_heap s0 path_rom.ps_scnt_loc count.+1,
+     set_heap s1 path_rom.ps_scnt_loc count.+1).
+{ apply: put_pre_cond_heap_ignore. exact hi. }
+cbv beta iota delta [shrincs_stateless_inv shrincs_stateless_core_inv
+  rel_app get_side fst snd inv_conj].
+repeat first [rewrite get_set_heap_eq | rewrite get_set_heap_neq; first reflexivity].
+have hc' : get_heap s1 slh_count_loc + 1 <= count.+1 /\ count.+1 <= q_s.
+{ split; last exact hbound. rewrite addn1. exact hc.1. }
+exact (conj (conj (conj (conj (conj hi' hs) hr) hl) hc') hd).
+Qed.
+
+Lemma shrincs_stateless_inv_log q_s slack s0 s1 cm :
+  shrincs_stateless_inv q_s slack (s0,s1) ->
+  isSome (get_heap s0 shrincs_prf_st_loc) ->
+  shrincs_stateless_inv q_s slack
+    (set_heap s0 shrincs_prf_log_loc (cm :: get_heap s0 shrincs_prf_log_loc),
+     set_heap s1 shrincs_prf_log_loc (cm :: get_heap s0 shrincs_prf_log_loc)).
+Proof.
+move=> [[[[[hi hs] hr] hl] hc] hd] hsome.
+cbv beta iota delta [rel_app get_side fst snd] in hs, hr, hl, hc, hd.
+have hi' : heap_ignore shrincs_stateless_private
+    (set_heap s0 shrincs_prf_log_loc (cm :: get_heap s0 shrincs_prf_log_loc),
+     set_heap s1 shrincs_prf_log_loc (cm :: get_heap s0 shrincs_prf_log_loc)).
+{ apply: put_pre_cond_heap_ignore. exact hi. }
+have hl' : shrincs_stateless_log_rel (get_heap s0 shrincs_prf_st_loc)
+    (cm :: get_heap s0 shrincs_prf_log_loc) (get_heap s1 slh_log_loc).
+{
+  case hst: (get_heap s0 shrincs_prf_st_loc) hsome hl => [st|]; last discriminate.
+  move=> _ hl.
+  rewrite /shrincs_stateless_log_rel in hl |- *.
+  move=> m hm.
+  by rewrite in_cons (hl m hm) orbT.
+}
+cbv beta iota delta [shrincs_stateless_inv shrincs_stateless_core_inv
+  rel_app get_side fst snd inv_conj].
+repeat first [rewrite get_set_heap_eq | rewrite get_set_heap_neq; first reflexivity].
+exact (conj (conj (conj (conj (conj hi' hs) hr) hl') hc) hd).
+Qed.
+
+Lemma shrincs_stateless_inv_slack q_s s0 s1 :
+  shrincs_stateless_inv q_s 1 (s0,s1) -> shrincs_stateless_inv q_s 0 (s0,s1).
+Proof.
+move=> [[[[[hi hs] hr] hl] hc] hd].
+cbv beta iota delta [rel_app get_side fst snd] in hc.
+rewrite addn1 in hc.
+have hc' : get_heap s1 slh_count_loc + 0 <= get_heap s0 path_rom.ps_scnt_loc /\
+    get_heap s0 path_rom.ps_scnt_loc <= q_s.
+{ split; last exact hc.2.
+  rewrite addn0.
+  exact: leq_trans (leqnSn _) hc.1. }
+exact (conj (conj (conj (conj (conj hi hs) hr) hl) hc') hd).
+Qed.
+
+Lemma shrincs_stateless_inv_forward q_s s0 s1 st (cm : shrincs_message) :
+  shrincs_stateless_inv q_s 1 (s0,s1) ->
+  get_heap s0 shrincs_prf_st_loc = Some st ->
+  cm \in get_heap s0 shrincs_prf_log_loc ->
+  shrincs_stateless_inv q_s 0
+    (s0, set_heap (set_heap s1 slh_count_loc (get_heap s1 slh_count_loc).+1)
+      slh_log_loc (shrincs_fxmss_rom_embed_message (slice st.2.2.1 32 16) cm ::
+        get_heap s1 slh_log_loc)).
+Proof.
+move=> [[[[[hi hs] hr] hl] hc] hd] hst hcm.
+cbv beta iota delta [rel_app get_side fst snd] in hs, hr, hl, hc, hd.
+have hi' : heap_ignore shrincs_stateless_private
+    (s0, set_heap (set_heap s1 slh_count_loc (get_heap s1 slh_count_loc).+1)
+      slh_log_loc (shrincs_fxmss_rom_embed_message (slice st.2.2.1 32 16) cm ::
+        get_heap s1 slh_log_loc)).
+{
+apply: heap_ignore_set_r;
+    first by rewrite /shrincs_stateless_private !domm_set !in_fset1U /=.
+apply: heap_ignore_set_r;
+    first by rewrite /shrincs_stateless_private !domm_set !in_fset1U /=.
+exact hi.
+}
+have hl' : shrincs_stateless_log_rel (get_heap s0 shrincs_prf_st_loc)
+    (get_heap s0 shrincs_prf_log_loc)
+    (shrincs_fxmss_rom_embed_message (slice st.2.2.1 32 16) cm :: get_heap s1 slh_log_loc).
+{
+rewrite hst /shrincs_stateless_log_rel in hl |- *.
+move=> m; rewrite in_cons => /orP [/eqP ->|hm].
+-
+apply/mapP.
+by exists cm.
+-
+exact: hl m hm.
+}
+have hc' : (get_heap s1 slh_count_loc).+1 + 0 <= get_heap s0 path_rom.ps_scnt_loc /\
+    get_heap s0 path_rom.ps_scnt_loc <= q_s.
+{
+by rewrite addn0; move: hc; rewrite addn1.
+}
+cbv beta iota delta [shrincs_stateless_inv shrincs_stateless_core_inv
+  rel_app get_side fst snd inv_conj].
+repeat first [rewrite get_set_heap_eq | rewrite get_set_heap_neq; first reflexivity].
+exact (conj (conj (conj (conj (conj hi' hs) hr) hl') hc') hd).
+Qed.
