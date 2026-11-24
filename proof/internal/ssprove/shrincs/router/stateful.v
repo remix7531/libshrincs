@@ -1172,3 +1172,211 @@ cbn [fst snd].
 rewrite !get_set_heap_eq !get_set_heap_neq // hst.
 exact: shrincs_stateful_randomizers_set_sl.
 Qed.
+
+Definition shrincs_stateful_sim_private : Locations :=
+  unionm shrincs_prf_locations
+    (unionm shrincs_stateful_locations shrincs_fxmss_locs).
+
+Lemma shrincs_stateful_sim_private_outside (i : nat) :
+  i \notin domm shrincs_stateful_sim_private ->
+  i \notin domm shrincs_prf_locations /\
+  i \notin domm shrincs_stateful_locations /\
+  i \notin domm shrincs_fxmss_locs.
+Proof.
+rewrite /shrincs_stateful_sim_private !domm_union !in_fsetU !negb_or.
+by move=> /andP [hp /andP [hr hi]].
+Qed.
+
+Lemma shrincs_stateful_sim_keys_external (l : Location) (v : l) :
+  l.1 \notin domm shrincs_stateful_sim_private ->
+  put_pre_cond l v shrincs_stateful_sim_keys.
+Proof.
+move=> /shrincs_stateful_sim_private_outside [hp [hr hi]].
+apply: shrincs_stateful_sim_keys_put.
+move: hp hr hi.
+rewrite /shrincs_prf_locations /shrincs_stateful_locations /shrincs_fxmss_locs.
+rewrite !domm_set domm0 !in_fset1U in_fset0 !orbF !negb_or.
+move=> hp hr hi.
+repeat match goal with
+| h : is_true (_ && _) |- _ => move/andP: h => [? ?]
+end.
+repeat match goal with
+| |- is_true (_ && _) => apply/andP; split
+end.
+all: assumption || exact: isT.
+Qed.
+
+Lemma shrincs_stateful_sim_logs_external (l : Location) (v : l) :
+  l.1 \notin domm shrincs_stateful_sim_private ->
+  put_pre_cond l v shrincs_stateful_sim_logs.
+Proof.
+move=> /shrincs_stateful_sim_private_outside [hp [hr hi]].
+apply: shrincs_stateful_sim_logs_put.
+move: hp hr hi.
+rewrite /shrincs_prf_locations /shrincs_stateful_locations /shrincs_fxmss_locs.
+rewrite !domm_set domm0 !in_fset1U in_fset0 !orbF !negb_or.
+move=> hp hr hi.
+repeat match goal with
+| h : is_true (_ && _) |- _ => move/andP: h => [? ?]
+end.
+repeat match goal with
+| |- is_true (_ && _) => apply/andP; split
+end.
+all: assumption || exact: isT.
+Qed.
+
+Lemma shrincs_stateful_sim_sign_count_external (l : Location) (v : l) :
+  l.1 \notin domm shrincs_stateful_sim_private ->
+  put_pre_cond l v shrincs_stateful_sim_sign_count.
+Proof.
+move=> /shrincs_stateful_sim_private_outside [hp [hr hi]].
+apply: shrincs_stateful_sim_sign_count_put.
+move: hp hr hi.
+rewrite /shrincs_prf_locations /shrincs_stateful_locations /shrincs_fxmss_locs.
+rewrite !domm_set domm0 !in_fset1U in_fset0 !orbF !negb_or.
+move=> hp hr hi.
+repeat match goal with
+| h : is_true (_ && _) |- _ => move/andP: h => [? ?]
+end.
+repeat match goal with
+| |- is_true (_ && _) => apply/andP; split
+end.
+all: assumption || exact: isT.
+Qed.
+
+Lemma shrincs_stateful_sim_hash_count_external (l : Location) (v : l) :
+  l.1 \notin domm shrincs_stateful_sim_private ->
+  put_pre_cond l v shrincs_stateful_sim_hash_count.
+Proof.
+move=> /shrincs_stateful_sim_private_outside [hp [hr hi]].
+apply: shrincs_stateful_sim_hash_count_put.
+move: hp hr hi.
+rewrite /shrincs_prf_locations /shrincs_stateful_locations /shrincs_fxmss_locs.
+rewrite !domm_set domm0 !in_fset1U in_fset0 !orbF !negb_or.
+move=> hp hr hi.
+repeat match goal with
+| h : is_true (_ && _) |- _ => move/andP: h => [? ?]
+end.
+repeat match goal with
+| |- is_true (_ && _) => apply/andP; split
+end.
+all: assumption || exact: isT.
+Qed.
+
+Lemma shrincs_stateful_sim_flags_external done (l : Location) (v : l) :
+  l.1 \notin domm shrincs_stateful_sim_private ->
+  put_pre_cond l v (shrincs_stateful_sim_flags done).
+Proof.
+move=> /shrincs_stateful_sim_private_outside [hp [hr hi]].
+apply: shrincs_stateful_sim_flags_put.
+move: hp hr hi.
+rewrite /shrincs_prf_locations /shrincs_stateful_locations /shrincs_fxmss_locs.
+rewrite !domm_set domm0 !in_fset1U in_fset0 !orbF !negb_or.
+move=> hp hr hi.
+repeat match goal with
+| h : is_true (_ && _) |- _ => move/andP: h => [? ?]
+end.
+repeat match goal with
+| |- is_true (_ && _) => apply/andP; split
+end.
+all: assumption || exact: isT.
+Qed.
+
+Lemma shrincs_stateful_sim_rom_external (l : Location) (v : l) :
+  l.1 \notin domm shrincs_stateful_sim_private ->
+  put_pre_cond l v shrincs_stateful_sim_rom.
+Proof.
+move=> /shrincs_stateful_sim_private_outside [hp [hr hi]].
+apply: shrincs_stateful_sim_rom_put.
+move: hp hr hi.
+rewrite /shrincs_prf_locations /shrincs_stateful_locations /shrincs_fxmss_locs.
+rewrite !domm_set domm0 !in_fset1U in_fset0 !orbF !negb_or.
+move=> hp hr hi.
+repeat match goal with
+| h : is_true (_ && _) |- _ => move/andP: h => [? ?]
+end.
+repeat match goal with
+| |- is_true (_ && _) => apply/andP; split
+end.
+all: assumption || exact: isT.
+Qed.
+
+Lemma shrincs_stateful_sim_randomizers_external (l : Location) (v : l) :
+  l.1 \notin domm shrincs_stateful_sim_private ->
+  put_pre_cond l v shrincs_stateful_sim_randomizers.
+Proof.
+move=> /shrincs_stateful_sim_private_outside [hp [hr hi]].
+apply: shrincs_stateful_sim_randomizers_put.
+move: hp hr hi.
+rewrite /shrincs_prf_locations /shrincs_stateful_locations /shrincs_fxmss_locs.
+rewrite !domm_set domm0 !in_fset1U in_fset0 !orbF !negb_or.
+move=> hp hr hi.
+repeat match goal with
+| h : is_true (_ && _) |- _ => move/andP: h => [? ?]
+end.
+repeat match goal with
+| |- is_true (_ && _) => apply/andP; split
+end.
+all: assumption || exact: isT.
+Qed.
+
+Definition shrincs_stateful_sim_live : precond :=
+  shrincs_stateful_sim_keys ⋊ shrincs_stateful_sim_logs ⋊
+  shrincs_stateful_sim_sign_count ⋊ shrincs_stateful_sim_hash_count ⋊
+  shrincs_stateful_sim_flags false ⋊ shrincs_stateful_sim_rom ⋊
+  shrincs_stateful_sim_randomizers.
+
+Definition shrincs_stateful_sim_done : precond :=
+  shrincs_stateful_sim_flags true.
+
+Definition shrincs_stateful_sim_inv : precond :=
+  heap_ignore shrincs_stateful_sim_private ⋊
+  (fun h => shrincs_stateful_sim_live h \/ shrincs_stateful_sim_done h).
+
+Lemma shrincs_stateful_sim_live_put (l : Location) (v : l) :
+  l.1 \notin domm shrincs_stateful_sim_private ->
+  put_pre_cond l v shrincs_stateful_sim_live.
+Proof.
+move=> hl.
+unfold shrincs_stateful_sim_live.
+apply: put_pre_cond_conj; last exact: shrincs_stateful_sim_randomizers_external hl.
+apply: put_pre_cond_conj; last exact: shrincs_stateful_sim_rom_external hl.
+apply: put_pre_cond_conj; last exact: shrincs_stateful_sim_flags_external hl.
+apply: put_pre_cond_conj; last exact: shrincs_stateful_sim_hash_count_external hl.
+apply: put_pre_cond_conj; last exact: shrincs_stateful_sim_sign_count_external hl.
+apply: put_pre_cond_conj; last exact: shrincs_stateful_sim_logs_external hl.
+exact: shrincs_stateful_sim_keys_external hl.
+Qed.
+
+Lemma shrincs_stateful_sim_done_put (l : Location) (v : l) :
+  l.1 \notin domm shrincs_stateful_sim_private ->
+  put_pre_cond l v shrincs_stateful_sim_done.
+Proof. exact: shrincs_stateful_sim_flags_external. Qed.
+
+Lemma shrincs_stateful_sim_inv_put (l : Location) (v : l) :
+  l.1 \notin domm shrincs_stateful_sim_private ->
+  put_pre_cond l v shrincs_stateful_sim_inv.
+Proof.
+move=> hl.
+apply: put_pre_cond_conj; first exact: put_pre_cond_heap_ignore.
+move=> s0 s1 [hi|hi].
+- left; exact (@shrincs_stateful_sim_live_put l v hl s0 s1 hi).
+- right; exact (@shrincs_stateful_sim_done_put l v hl s0 s1 hi).
+Qed.
+
+Lemma shrincs_stateful_sim_initial :
+  shrincs_stateful_sim_inv (empty_heap, empty_heap).
+Proof.
+split.
+- by move=> l hl.
+- left.
+  unfold shrincs_stateful_sim_live, shrincs_stateful_sim_keys,
+    shrincs_stateful_sim_logs, shrincs_stateful_sim_sign_count,
+    shrincs_stateful_sim_hash_count, shrincs_stateful_sim_flags,
+    shrincs_stateful_sim_rom, shrincs_stateful_sim_randomizers,
+    inv_conj, rel_app, get_side.
+  cbn [fst snd get_heap].
+  rewrite !get_empty_heap.
+  repeat split; try reflexivity.
+  by move=> m; rewrite in_nil.
+Qed.
