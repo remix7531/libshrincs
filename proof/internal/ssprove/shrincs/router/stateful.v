@@ -11,15 +11,15 @@
     a rejected candidate is replaced by an empty, unparsable signature. *)
 
 From Shrincs.internal.ssprove.lib Require Import prelude games.canonical
-  toolkit.sample_seq toolkit.relational_rules.
+  toolkit.sample_seq toolkit.relational_rules chain.ud.
 From Shrincs Require Import spec games schemes.
 From Shrincs.internal.ssprove.fxmss Require Import params games instance
-  bridge.model bridge.adapter bound.canonical prf.inputs prf.schedule prf.sampling
+  bridge.model bridge.adapter bound.canonical bound.post_prf prf.inputs prf.schedule prf.sampling
   shape scheme leaf.known_message.
 From Shrincs.internal.ssprove.slh Require Import params model.xmss bridge.table.
 From Shrincs.internal.ssprove.shrincs Require Import prf.inputs prf.schedule
   prf.sampling prf.substitution prf.model prf.message prf.experiment router.split.
-From mathcomp Require Import word_ssrZ word reals.
+From mathcomp Require Import word_ssrZ word reals distr realsum.
 From SSProve.Crypt Require Import jasmin_word jasmin_wsize.
 
 Import PackageNotation Order.POrderTheory Num.Theory GRing.Theory.
@@ -437,6 +437,56 @@ rewrite /shrincs_prf_stateless_keys.
 apply: shrincs_stateful_stateless_reindex_union.
 Qed.
 
+Lemma shrincs_stateful_public_key_union pp b d keys sl :
+  shrincs_fxmss_structure_legal b d ->
+  known_message_keys_total (shrincs_fxmss_schedule (b,d)) keys ->
+  shrincs_prf_public_key pp b d
+    (unionm (shrincs_stateful_flat_keys pp b (uint U8 d)
+      (shrincs_fxmss_schedule (b,d)) keys) sl) =
+  omap (fun sf_root : bytes 16 => [tuple of pp ++
+    shrincs_slh_xmss_node shrincs_slh_table pp (shrincs_prf_stateless_keys pp sl)
+      (4,0,0) slh_xmss_height 0 ++ sf_root])
+    (shrincs_fxmss_node shrincs_fxmss_sha256
+      (fun a => odflt [::] (getm keys a))
+      (uint U64 0) (uint U8 255) pp b (uint U8 d)).
+Proof.
+move=> hl hk.
+rewrite /shrincs_prf_public_key shrincs_stateful_stateless_keys_union.
+rewrite (shrincs_stateful_stateful_root_union _ _ _ _ _ hl hk).
+by case: (shrincs_fxmss_node shrincs_fxmss_sha256
+  (fun a => odflt [::] (getm keys a))
+  (uint U64 0) (uint U8 255) pp b (uint U8 d)).
+Qed.
+
+Lemma shrincs_stateful_stateless_signature_union pp sl_root sf_root b d
+    addresses keys sl random cm :
+  shrincs_prf_stateless_signature pp sl_root sf_root
+    (unionm (shrincs_stateful_flat_keys pp b d addresses keys) sl) random cm =
+  shrincs_prf_stateless_signature pp sl_root sf_root sl random cm.
+Proof.
+rewrite /shrincs_prf_stateless_signature.
+rewrite shrincs_stateful_stateless_keys_union.
+reflexivity.
+Qed.
+
+Lemma shrincs_stateful_stateful_signature_union pp b d keys sl q a r md :
+  shrincs_fxmss_select_leaf b d q = Some a ->
+  known_message_keys_total (shrincs_fxmss_schedule (b,d)) keys ->
+  shrincs_prf_stateful_signature pp b d
+    (unionm (shrincs_stateful_flat_keys pp b (uint U8 d)
+      (shrincs_fxmss_schedule (b,d)) keys) sl) a r md =
+  match shrincs_fxmss_sign shrincs_fxmss_sha256 md
+    (fun x => odflt [::] (getm keys x)) a.2 a.1 pp b (uint U8 d) with
+  | Some sg => shrincs_sf_encode a.1 r a.2 sg
+  | None => None
+  end.
+Proof.
+move=> ha hk.
+rewrite /shrincs_prf_stateful_signature
+  (shrincs_stateful_stateful_sign_union _ _ _ _ _ _ _ _ ha hk).
+reflexivity.
+Qed.
+
 Lemma shrincs_stateful_flat_keys_set_absent pp b d addresses keys a xs :
   a \notin addresses ->
   shrincs_stateful_flat_keys pp b d addresses (setm keys a xs) =
@@ -497,6 +547,37 @@ apply: bind_cong; first reflexivity.
 apply: functional_extensionality => keys.
 cbn [bind].
 by rewrite shrincs_stateful_flat_keys_cons.
+Qed.
+
+(** Couple leaf sampling while retaining the length of every sampled key. *)
+Lemma shrincs_stateful_sample_keys_couple (B : choiceType)
+    (P : shrincs_fxmss_params) addresses (pre : precond) (post : postcond B B)
+    (k0 k1 : shrincs_fxmss_key_table -> raw_code B) :
+  (forall keys, known_message_keys_total addresses keys ->
+    ⊢ ⦃ pre ⦄ k0 keys ≈ k1 keys ⦃ post ⦄) ->
+  ⊢ ⦃ pre ⦄
+    keys ← shrincs_fxmss_sample_keys P addresses ;; k0 keys ≈
+    keys ← shrincs_fxmss_sample_keys P addresses ;; k1 keys
+  ⦃ post ⦄.
+Proof.
+elim: addresses k0 k1 => [|a rest ih] k0 k1 hk.
+- exact: (hk emptym isT).
+- have hs x xs : shrincs_fxmss_sample_keys P (x :: xs) =
+      (ys ← sample_seq (shrincs_fxmss_secret_dist P) wots_c_chain_count ;;
+       keys ← shrincs_fxmss_sample_keys P xs ;; ret (setm keys x ys)) by reflexivity.
+  set draw := sample_seq (shrincs_fxmss_secret_dist P) wots_c_chain_count.
+  fold draw in hs.
+  have hdraw := @r_sample_seq_size (bytes 16) (shrincs_fxmss_secret_dist P)
+    B wots_c_chain_count pre post.
+  fold draw in hdraw.
+  clearbody draw.
+  rewrite !hs !bind_assoc.
+  apply: hdraw => xs hxs.
+  rewrite !bind_assoc.
+  cbn [bind].
+  apply: ih => keys hkeys.
+  apply: hk.
+  exact: known_message_keys_total_set hkeys hxs.
 Qed.
 
 (** The routed suffix observes the public seed, stateful root and shape,
@@ -773,5 +854,27 @@ move=> hA.
 apply: (terminal_adversary_link _ _ path_rom.FORGE _ _ _
   shrincs_stateful_candidate hA).
 exact: shrincs_stateful_resolve_forge.
+Qed.
+
+(** The routed terminal adversary pays the existing stateful suffix once.
+    The separate route simulation relates its input experiment to G2. *)
+Lemma shrincs_stateful_suffix_bound hedged q_s q_h (A : nom_package)
+    (VA : ValidPackage (loc A) shrincs_prf_interface A_export A)
+    (hA : terminal_adversary (shrincs_message × shrincs_signature)
+      path_rom.FORGE A) :
+  let Q := shrincs_fxmss_resources_of q_s q_h in
+  let B := (A ∘ shrincs_R_stateful hedged q_s q_h)%sep in
+  (Pr' (B ∘ G_forge_randomized shrincs_fxmss_sha256 Q true)%sep true <=
+    (shrincs_fxmss_leaf_capacity Q)%:R *
+      ((shrincs_fxmss_hash_budget Q + 1)%:R / ((2 ^ 256)%nat)%:R) +
+    (shrincs_fxmss_hash_budget Q + shrincs_fxmss_sign_budget Q + 1)%:R /
+      ((2 ^ 128)%nat)%:R +
+    shrincs_fxmss_primitive_cost Q B)%R.
+Proof.
+pose B := (A ∘ shrincs_R_stateful hedged q_s q_h)%sep.
+have vB : ValidPackage (loc B) I_forge A_export B := valid_adv_link VA.
+have hB := @shrincs_stateful_terminal hedged q_s q_h A hA.
+exact (@shrincs_fxmss_post_prf_bound
+  (shrincs_fxmss_resources_of q_s q_h) B vB hB).
 Qed.
 
