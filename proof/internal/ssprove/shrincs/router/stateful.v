@@ -2237,3 +2237,102 @@ eapply r_transR.
 + eapply rsymmetry.
 exact: r_fail_scheme_rhs vdraw.
 Qed.
+
+Definition shrincs_stateful_sim_sign_charge_l (h : heap) cm : heap :=
+  set_heap
+    (set_heap h path_rom.ps_scnt_loc (get_heap h path_rom.ps_scnt_loc).+1)
+    shrincs_prf_log_loc (cm :: get_heap h shrincs_prf_log_loc).
+
+Definition shrincs_stateful_sim_sign_charge_r (h : heap) cm : heap :=
+  set_heap
+    (set_heap h shrincs_stateful_scnt_loc
+      (get_heap h shrincs_stateful_scnt_loc).+1)
+    shrincs_stateful_log_loc (cm :: get_heap h shrincs_stateful_log_loc).
+
+Lemma shrincs_stateful_sim_live_sign_charge s0 s1 cm :
+  isSome (get_heap s1 shrincs_stateful_st_loc) ->
+  shrincs_stateful_sim_live (s0,s1) ->
+  shrincs_stateful_sim_live
+    (shrincs_stateful_sim_sign_charge_l s0 cm,
+     shrincs_stateful_sim_sign_charge_r s1 cm).
+Proof.
+move=> hst.
+rewrite /shrincs_stateful_sim_live /inv_conj.
+move=> [[[[[[hk hl] hs] hh] hf] hr] hc].
+split; last first.
+{ move: hc.
+  rewrite /shrincs_stateful_sim_randomizers /shrincs_stateful_sim_sign_charge_l
+    /shrincs_stateful_sim_sign_charge_r /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq. }
+split; last first.
+{ move: hr.
+  rewrite /shrincs_stateful_sim_rom /shrincs_stateful_sim_sign_charge_l
+    /shrincs_stateful_sim_sign_charge_r /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq. }
+split; last first.
+{ move: hf.
+  rewrite /shrincs_stateful_sim_flags /shrincs_stateful_sim_sign_charge_l
+    /shrincs_stateful_sim_sign_charge_r /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq. }
+split; last first.
+{ move: hh.
+  rewrite /shrincs_stateful_sim_hash_count /shrincs_stateful_sim_sign_charge_l
+    /shrincs_stateful_sim_sign_charge_r /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq. }
+split; last first.
+{ have hs' := shrincs_stateful_sim_sign_count_local s0 s1 hs.
+  move: hs'.
+  rewrite /shrincs_stateful_sim_sign_count /shrincs_stateful_sim_sign_charge_l
+    /shrincs_stateful_sim_sign_charge_r /rel_app /get_side.
+  cbn [fst snd].
+  repeat match goal with
+| |- context[get_heap (set_heap ?h ?l ?v) ?l'] =>
+  first [rewrite (get_set_heap_eq h l v) |
+    rewrite (get_set_heap_neq h l v l' ltac:(reflexivity))]
+end.
+  by []. }
+split.
+- move: hk.
+  rewrite /shrincs_stateful_sim_keys /shrincs_stateful_sim_sign_charge_l
+    /shrincs_stateful_sim_sign_charge_r /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq.
+- have hl' := shrincs_stateful_sim_logs_local s0 s1 cm hst hl.
+  move: hl'.
+  rewrite /shrincs_stateful_sim_logs /shrincs_stateful_sim_sign_charge_l
+    /shrincs_stateful_sim_sign_charge_r /rel_app /get_side.
+  cbn [fst snd].
+  repeat match goal with
+| |- context[get_heap (set_heap ?h ?l ?v) ?l'] =>
+  first [rewrite (get_set_heap_eq h l v) |
+    rewrite (get_set_heap_neq h l v l' ltac:(reflexivity))]
+end.
+  by [].
+Qed.
+
+Lemma shrincs_stateful_sim_heap_sign_charge s0 s1 cm :
+  isSome (get_heap s1 shrincs_stateful_st_loc) ->
+  heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+    shrincs_stateful_sim_live (s0,s1) ->
+  heap_ignore shrincs_stateful_sim_private
+    (shrincs_stateful_sim_sign_charge_l s0 cm,
+     shrincs_stateful_sim_sign_charge_r s1 cm) /\
+  shrincs_stateful_sim_live
+    (shrincs_stateful_sim_sign_charge_l s0 cm,
+     shrincs_stateful_sim_sign_charge_r s1 cm).
+Proof.
+move=> hst [hi hv]; split; last exact: shrincs_stateful_sim_live_sign_charge hst hv.
+rewrite /shrincs_stateful_sim_sign_charge_l /shrincs_stateful_sim_sign_charge_r.
+do 2 (apply: heap_ignore_set_l; first
+  by rewrite /shrincs_stateful_sim_private !domm_union !in_fsetU
+    /shrincs_prf_locations !domm_set !in_fset1U eqxx ?orbT).
+do 2 (apply: heap_ignore_set_r; first
+  by rewrite /shrincs_stateful_sim_private !domm_union !in_fsetU
+    /shrincs_stateful_locations /shrincs_fxmss_locs
+    !domm_set !in_fset1U eqxx ?orbT).
+exact hi.
+Qed.
