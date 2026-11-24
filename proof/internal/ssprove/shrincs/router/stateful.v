@@ -1055,3 +1055,32 @@ rewrite -> (get_set_heap_neq _ shrincs_fxmss_hcnt_loc _
 rewrite get_set_heap_eq.
 by move=> [-> ->].
 Qed.
+
+Definition shrincs_stateful_sim_flags (done : bool) : precond :=
+  rel_app [:: (lhs, path_rom.ps_done_loc); (rhs, shrincs_stateful_done_loc);
+    (rhs, shrincs_fxmss_done_loc)]
+    (fun full routed internal => full = done /\ routed = done /\ internal = done).
+
+Lemma shrincs_stateful_sim_flags_put done (l : Location) (v : l) :
+  l.1 \notin [:: path_rom.ps_done_loc.1; shrincs_stateful_done_loc.1;
+    shrincs_fxmss_done_loc.1] ->
+  put_pre_cond l v (shrincs_stateful_sim_flags done).
+Proof.
+move=> hl.
+apply: put_pre_cond_rel_app.
+exact: hl.
+Qed.
+
+Lemma shrincs_stateful_sim_flags_set done s0 s1 :
+  shrincs_stateful_sim_flags done
+    (set_heap s0 path_rom.ps_done_loc done,
+     set_heap (set_heap s1 shrincs_stateful_done_loc done)
+       shrincs_fxmss_done_loc done).
+Proof.
+rewrite /shrincs_stateful_sim_flags /rel_app /get_side.
+cbn [fst snd].
+rewrite !get_set_heap_eq.
+rewrite -> (get_set_heap_neq _ shrincs_fxmss_done_loc _
+  shrincs_stateful_done_loc ltac:(reflexivity)).
+by rewrite get_set_heap_eq.
+Qed.
