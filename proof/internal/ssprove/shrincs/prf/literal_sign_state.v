@@ -99,3 +99,16 @@ split.
   by rewrite ht.
 Qed.
 
+
+Lemma shrincs_prf_select_leaf_none b d q :
+  shrincs_fxmss_structure_legal b d ->
+  shrincs_fxmss_select_leaf b d q = None ->
+  (q < shrincs_fxmss_leaf_count b d) = false.
+Proof.
+move=> hl.
+rewrite /shrincs_fxmss_select_leaf hl andTb.
+case hq: (q < shrincs_fxmss_leaf_count b d); last by [].
+clear hl hq.
+case: b; first discriminate.
+case: (q == d); discriminate.
+Qed.
