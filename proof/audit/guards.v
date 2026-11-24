@@ -3262,3 +3262,78 @@ Check (@Shrincs.internal.ssprove.shrincs.guard.path_rom.shrincs_sign_stateful_tr
         (cm :: get_heap h (path_rom.ps_log_loc (shrincs_rom_scheme hedged))))
       (path_rom.ps_st_loc (shrincs_rom_scheme hedged))
       (Some (fxmss_sf_sign_next st.1 cm, st.2)))).
+
+From Shrincs.internal.ssprove.slh Require Import games bridge.table guard.experiment.
+
+Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_gen_only :
+  forall (hedged : bool) (q_s n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.slh.games.slh_ideal_eucma_game hedged q_s)
+    (guard_calls (slh_GEN, ('unit, slh_public_key)) tt n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_sign_only :
+  forall (hedged : bool) (q_s : nat) (cm : slh_message) (n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.slh.games.slh_ideal_eucma_game hedged q_s)
+    (guard_calls (slh_SIGN, (slh_message, 'option slh_signature)) cm n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_check_no_setup :
+  forall (hedged : bool) (q_s : nat) (candidate : slh_message × slh_signature)
+    (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.slh.games.slh_ideal_eucma_game hedged q_s)
+    (guard_calls (slh_CHECK, ((slh_message × slh_signature), 'bool))
+      candidate 1 answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_check_abort_equiv :
+  forall (T : choiceType) (b : bool) (candidate : slh_message × slh_signature)
+    (k : raw_code T),
+  bind (slh_forge_body b candidate) (fun _ => k) =
+  bind (slh_check_body candidate) (fun _ => k)).
+
+Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_sign_no_key :
+  forall (hedged : bool) (q_s : nat) (cm : slh_message) (h : heap),
+  get_heap h slh_state_loc = None ->
+  Pr_code (slh_sign_body hedged q_s cm) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_check_no_key :
+  forall (b : bool) (candidate : slh_message × slh_signature) (h : heap),
+  get_heap h slh_state_loc = None ->
+  Pr_code (slh_forge_body b candidate) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_gen_twice :
+  forall (h : heap) (st : shrincs_slh_secret_table × slh_public_key),
+  get_heap h slh_state_loc = Some st ->
+  Pr_code slh_gen_body h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_sign_budget_abort :
+  forall (hedged : bool) (q_s : nat) (cm : slh_message) (h : heap)
+    (st : shrincs_slh_secret_table × slh_public_key),
+  get_heap h slh_state_loc = Some st ->
+  get_heap h slh_done_loc = false ->
+  (q_s <= get_heap h slh_count_loc)%N ->
+  Pr_code (slh_sign_body hedged q_s cm) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_gen_after_check :
+  forall h : heap,
+  get_heap h slh_done_loc = true ->
+  Pr_code slh_gen_body h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_sign_after_check :
+  forall (hedged : bool) (q_s : nat) (cm : slh_message) (h : heap),
+  get_heap h slh_done_loc = true ->
+  Pr_code (slh_sign_body hedged q_s cm) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_check_after_check :
+  forall (b : bool) (candidate : slh_message × slh_signature) (h : heap),
+  get_heap h slh_done_loc = true ->
+  Pr_code (slh_forge_body b candidate) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_sign_invalid :
+  forall (hedged : bool) (q_s : nat) (cm : slh_message) (h : heap)
+    (st : shrincs_slh_secret_table × slh_public_key),
+  get_heap h slh_state_loc = Some st ->
+  get_heap h slh_done_loc = false ->
+  (get_heap h slh_count_loc < q_s)%N ->
+  ~~ slh_message_valid cm ->
+  Pr_code (slh_sign_body hedged q_s cm) h =
+  Pr_code (ret None)
+    (set_heap (set_heap h slh_count_loc (get_heap h slh_count_loc).+1)
+      slh_log_loc (cm :: get_heap h slh_log_loc))).
