@@ -9,7 +9,9 @@ Two machine-checked proofs use the literal specification in [proof/spec.v](proof
 
 The statements and composition proofs in [proof/theorem.v](proof/theorem.v) connect both proofs. Correctness and security quantify over the node height, node index, tree balance and tree depth.
 
-[proof/spec.v](proof/spec.v) transcribes the WOTS+C part of the shrincs-bip Python reference at commit `4fe68e3`. The C tests and kernel specification checks read the same reference vectors. [proof/contracts.v](proof/contracts.v) states the C contracts, [proof/games.v](proof/games.v) defines the security experiments and [proof/schemes.v](proof/schemes.v) instantiates them at the specification. These files and the SHA definition import no internal proof modules.
+`shrincs_full_correct` in [proof/theorem.v](proof/theorem.v) proves functional correctness of the full SHRINCS specification: key generation succeeds on legal structures, and signatures returned by either signing path verify for every supplied optional randomizer. Security of the full scheme is not yet a public result.
+
+[proof/spec.v](proof/spec.v) transcribes the full SHRINCS scheme from the shrincs-bip Python reference at commit `4fe68e3`: WOTS+C, stateful FXMSS, the stateless SLH path and full key generation, signing and verification. The C tests and kernel specification checks read the same reference vectors. [proof/contracts.v](proof/contracts.v) states the C contracts, [proof/games.v](proof/games.v) defines the security experiments and [proof/schemes.v](proof/schemes.v) instantiates them at the specification. These files and the SHA definition import no internal proof modules.
 
 The adversary commits a message before key generation. Successful signing returns the public key and signature. Failed signing aborts the experiment. Later forgery queries succeed only for a valid signature on a different message. This is the experiment proved here. The theorem makes no equivalence claim about another security notion or about the full FXMSS construction.
 
@@ -41,7 +43,7 @@ include/shrincs.h        the public C interface
 src/                     the C library and its internal headers
 test/                    C tests, vectors and ctgrind
 test/spec/               reference generator and kernel specification checks
-proof/spec.v             the literal WOTS+C specification
+proof/spec.v             the literal full-SHRINCS specification
 proof/sha256.v           the FIPS 180-4 definition and word codecs
 proof/contracts.v        the public C contracts and shared CompSpecs
 proof/games.v            the security experiments
