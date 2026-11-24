@@ -3487,3 +3487,36 @@ Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_R_prf_msg_async_termi
   (_ ← resolve (shrincs_R_prf_msg_async hedged q_s q_h false)
     (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
     ret answer)).
+
+From Shrincs.internal.ssprove.shrincs Require Import router.split guard.split.
+
+Check (Shrincs.internal.ssprove.shrincs.guard.split.shrincs_route_gen_guard :
+  forall (hedged : bool) (q_s q_h : nat) (route : bool) (sp : shrincs_setup)
+    (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.shrincs.router.split.shrincs_post_prf_route_game
+    hedged q_s q_h route)
+    (guard_calls (mkopsig path_rom.GEN shrincs_setup (bytes 48)) sp 1 answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.shrincs.guard.split.shrincs_route_sign_guard :
+  forall (hedged : bool) (q_s q_h : nat) (route : bool)
+    (request : shrincs_message × 'bool) (n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.shrincs.router.split.shrincs_post_prf_route_game
+    hedged q_s q_h route)
+    (guard_calls (mkopsig path_rom.SIGN (shrincs_message × 'bool)
+      ('option shrincs_signature)) request n answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.shrincs.guard.split.shrincs_route_hash_guard :
+  forall (hedged : bool) (q_s q_h : nat) (route : bool)
+    (x : fxmss_sf_hash_input) (n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.shrincs.router.split.shrincs_post_prf_route_game
+    hedged q_s q_h route)
+    (guard_calls (mkopsig path_rom.HASH fxmss_sf_hash_input
+      ('option (bytes 32))) x n answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.shrincs.guard.split.shrincs_route_forge_no_setup :
+  forall (hedged : bool) (q_s q_h : nat) (route : bool)
+    (candidate : shrincs_message × shrincs_signature) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.shrincs.router.split.shrincs_post_prf_route_game
+    hedged q_s q_h route)
+    (guard_calls (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature)
+      'bool) candidate 1 answer) = 0%R).
