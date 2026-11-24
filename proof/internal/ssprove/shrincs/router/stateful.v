@@ -11,7 +11,7 @@
     a rejected candidate is replaced by an empty, unparsable signature. *)
 
 From Shrincs.internal.ssprove.lib Require Import prelude games.canonical
-  toolkit.sample_seq.
+  toolkit.sample_seq toolkit.relational_rules.
 From Shrincs Require Import spec games schemes.
 From Shrincs.internal.ssprove.fxmss Require Import params games instance
   bridge.model bridge.adapter bound.canonical prf.inputs prf.schedule.
@@ -60,6 +60,46 @@ move=> <-.
 by rewrite /shrincs_prf_queries shrincs_slh_table_addresses_inputs.
 Qed.
 
+Lemma shrincs_stateful_schedule_split pp b d :
+  shrincs_prf_schedule pp b d =
+    shrincs_fxmss_prf_queries pp b (uint U8 d) (shrincs_fxmss_schedule (b, d)) ++
+    shrincs_stateful_stateless_schedule pp.
+Proof.
+unfold shrincs_prf_schedule, shrincs_prf_queries,
+  shrincs_stateful_stateless_schedule.
+reflexivity.
+Qed.
+
+Lemma shrincs_stateful_uniform_keys_split pp sp :
+  shrincs_prf_uniform_keys pp sp =
+    (sf ← shrincs_prf_sample_table
+      (shrincs_fxmss_prf_queries pp sp.1 (uint U8 sp.2)
+        (shrincs_fxmss_schedule sp)) ;;
+     sl ← shrincs_prf_sample_table (shrincs_stateful_stateless_schedule pp) ;;
+     ret (unionm sf sl)).
+Proof.
+case: sp => b d.
+rewrite /shrincs_prf_uniform_keys shrincs_stateful_schedule_split.
+cbv beta iota delta [fst snd].
+exact (@shrincs_prf_sample_table_cat
+  (shrincs_fxmss_prf_queries pp b (uint U8 d) (shrincs_fxmss_schedule (b, d)))
+  (shrincs_stateful_stateless_schedule pp)).
+Qed.
+
+(** Component freshness follows from the full both-path attempt log. *)
+Lemma shrincs_stateful_log_fresh partner (log : seq shrincs_message)
+    (forwarded : seq shrincs_fxmss_message) cm :
+  {subset forwarded <= [seq shrincs_fxmss_rom_embed_message partner m | m <- log]} ->
+  cm \notin log -> shrincs_fxmss_rom_embed_message partner cm \notin forwarded.
+Proof.
+move=> hsub hf.
+apply/negP=> hm.
+have he := hsub _ hm.
+move/mapP: he => [m hm' he].
+have hc := @shrincs_fxmss_rom_embed_message_inj partner cm m he.
+by subst cm; rewrite hm' in hf.
+Qed.
+
 Definition shrincs_stateful_uniform_keys pp :=
   shrincs_prf_sample_table (shrincs_stateful_stateless_schedule pp).
 
@@ -72,6 +112,164 @@ eapply valid_bind.
 - move=> xs; exact: valid_ret.
 Qed.
 #[export] Existing Instance shrincs_stateful_uniform_keys_valid.
+
+(** The routed suffix observes the public seed, stateful root and shape,
+    but never the setup partner stored between those fields. *)
+Definition shrincs_stateful_partner_view (st : shrincs_fxmss_state) :=
+  (st.1.1.1, st.1.2, st.2).
+Definition shrincs_stateful_partner_private : Locations :=
+  [fmap shrincs_fxmss_st_loc].
+Definition shrincs_stateful_partner_inv : precond :=
+  heap_ignore shrincs_stateful_partner_private ⋊ rel_app
+    [:: (lhs, shrincs_fxmss_st_loc); (rhs, shrincs_fxmss_st_loc)]
+    (fun st0 st1 => omap shrincs_stateful_partner_view st0 =
+      omap shrincs_stateful_partner_view st1).
+Definition shrincs_stateful_partner_suffix_locs : Locations := [fmap
+  shrincs_fxmss_ks_loc; shrincs_fxmss_kp_loc; shrincs_fxmss_keys_loc;
+  shrincs_fxmss_log_loc; shrincs_fxmss_scnt_loc; shrincs_fxmss_hcnt_loc;
+  shrincs_fxmss_next_loc; shrincs_fxmss_done_loc; shrincs_fxmss_rom_loc;
+  shrincs_fxmss_sd_loc; shrincs_fxmss_rt_loc].
+
+Lemma shrincs_stateful_partner_put (l : Location) (v : l) :
+  l.1 != shrincs_fxmss_st_loc.1 -> put_pre_cond l v shrincs_stateful_partner_inv.
+Proof.
+move=> hl.
+unfold shrincs_stateful_partner_inv.
+apply: put_pre_cond_conj; first exact: put_pre_cond_heap_ignore.
+apply: put_pre_cond_rel_app.
+by rewrite /= !in_cons orbF orbb.
+Qed.
+
+Lemma shrincs_stateful_partner_refl (T : choiceType) (c : raw_code T)
+    (vc : ValidCode shrincs_stateful_partner_suffix_locs emptym c) :
+  ⊢ ⦃ fun '(s0,s1) => shrincs_stateful_partner_inv (s0,s1) ⦄ c ≈ c
+  ⦃ fun '(v0,s0) '(v1,s1) => v0 = v1 /\ shrincs_stateful_partner_inv (s0,s1) ⦄.
+Proof.
+apply: (r_reflexivity_alt shrincs_stateful_partner_inv _ vc).
+- move=> l hl s0 s1 [hi hr].
+  apply: hi.
+  by rewrite /shrincs_stateful_partner_private; fmap_invert hl; fmap_solve.
+- move=> l v hl.
+  apply: shrincs_stateful_partner_put.
+  by fmap_invert hl.
+Qed.
+
+Lemma shrincs_stateful_partner_sign Q bit cm :
+  ⊢ ⦃ fun '(s0,s1) => shrincs_stateful_partner_inv (s0,s1) ⦄
+    resolve (G_forge_randomized shrincs_fxmss_sha256 Q bit)
+      (mkopsig shrincs_fxmss_op_sign shrincs_fxmss_message
+        ('option shrincs_fxmss_bytes)) cm ≈
+    resolve (G_forge_randomized shrincs_fxmss_sha256 Q bit)
+      (mkopsig shrincs_fxmss_op_sign shrincs_fxmss_message
+        ('option shrincs_fxmss_bytes)) cm
+  ⦃ fun '(v0,s0) '(v1,s1) => v0 = v1 /\ shrincs_stateful_partner_inv (s0,s1) ⦄.
+Proof.
+rewrite /G_forge_randomized /G_forge /resolve /= coerce_kleisliE.
+eapply r_get_remember_lhs => st0.
+eapply r_get_remember_rhs => st1.
+eapply (r_fact (omap shrincs_stateful_partner_view st0 =
+  omap shrincs_stateful_partner_view st1)).
+- move=> s0 s1 [[hi h0] h1].
+  have he := proj2 hi.
+  rewrite /rel_app /get_side /= in he.
+  rewrite /rem_inv /get_side /= in h0 h1.
+  by rewrite h0 h1 in he.
+- move=> he.
+  case: st0 he => [[[[pp0 partner0] root0] sp0]|];
+    case: st1 => [[[[pp1 partner1] root1] sp1]|] => he.
+  2,3: discriminate.
+  2: exact: r_fail.
+  change (Some (pp0, root0, sp0) = Some (pp1, root1, sp1)) in he.
+  case: he => <- <- <-.
+  ssprove_code_simpl.
+  cbn [shrincs_fxmss_lookup_keys fst snd].
+  eapply rpre_weaken_rule with
+    (pre := fun '(s0,s1) => shrincs_stateful_partner_inv (s0,s1)).
+  2: by move=> s0 s1 [[hi h0] h1].
+  lazymatch goal with |- ⊢ ⦃ _ ⦄ ?c ≈ _ ⦃ _ ⦄ =>
+    have hv : ValidCode shrincs_stateful_partner_suffix_locs emptym c
+      by ssprove_valid end.
+  apply: (r_reflexivity_alt shrincs_stateful_partner_inv _ hv).
+  + move=> l hl s0 s1 [hi hr].
+    apply: hi.
+    by rewrite /shrincs_stateful_partner_private; fmap_invert hl; fmap_solve.
+  + move=> l v hl.
+    apply: shrincs_stateful_partner_put.
+    by fmap_invert hl.
+Qed.
+
+Lemma shrincs_stateful_partner_hash Q bit x :
+  ⊢ ⦃ fun '(s0,s1) => shrincs_stateful_partner_inv (s0,s1) ⦄
+    resolve (G_forge_randomized shrincs_fxmss_sha256 Q bit)
+      (mkopsig shrincs_fxmss_op_hash shrincs_fxmss_hmsg_input
+        ('option (bytes 32))) x ≈
+    resolve (G_forge_randomized shrincs_fxmss_sha256 Q bit)
+      (mkopsig shrincs_fxmss_op_hash shrincs_fxmss_hmsg_input
+        ('option (bytes 32))) x
+  ⦃ fun '(v0,s0) '(v1,s1) => v0 = v1 /\ shrincs_stateful_partner_inv (s0,s1) ⦄.
+Proof.
+rewrite /G_forge_randomized /G_forge /resolve /= coerce_kleisliE.
+apply: shrincs_stateful_partner_refl.
+Qed.
+
+Lemma shrincs_stateful_partner_forge Q bit candidate :
+  ⊢ ⦃ fun '(s0,s1) => shrincs_stateful_partner_inv (s0,s1) ⦄
+    resolve (G_forge_randomized shrincs_fxmss_sha256 Q bit)
+      shrincs_fxmss_forge_op candidate ≈
+    resolve (G_forge_randomized shrincs_fxmss_sha256 Q bit)
+      shrincs_fxmss_forge_op candidate
+  ⦃ fun '(v0,s0) '(v1,s1) => v0 = v1 /\ shrincs_stateful_partner_inv (s0,s1) ⦄.
+Proof.
+case: candidate => cm sg.
+rewrite /G_forge_randomized resolve_forge /shrincs_fxmss_forge_body.
+eapply r_get_remember_lhs => st0.
+eapply r_get_remember_rhs => st1.
+eapply (r_fact (omap shrincs_stateful_partner_view st0 =
+  omap shrincs_stateful_partner_view st1)).
+- move=> s0 s1 [[hi h0] h1].
+  have he := proj2 hi.
+  rewrite /rel_app /get_side /= in he.
+  rewrite /rem_inv /get_side /= in h0 h1.
+  by rewrite h0 h1 in he.
+- move=> he.
+  case: st0 he => [[[[pp0 partner0] root0] sp0]|];
+    case: st1 => [[[[pp1 partner1] root1] sp1]|] => he.
+  2,3: discriminate.
+  2: {
+    ssprove_code_simpl.
+    eapply rpre_weaken_rule with
+      (pre := fun '(s0,s1) => shrincs_stateful_partner_inv (s0,s1)).
+    2: by move=> s0 s1 [[hi h0] h1].
+    apply: shrincs_stateful_partner_refl.
+  }
+  change (Some (pp0, root0, sp0) = Some (pp1, root1, sp1)) in he.
+  case: he => <- <- <-.
+  ssprove_code_simpl.
+  cbn [fst snd].
+  eapply rpre_weaken_rule with
+    (pre := fun '(s0,s1) => shrincs_stateful_partner_inv (s0,s1)).
+  2: by move=> s0 s1 [[hi h0] h1].
+  apply: shrincs_stateful_partner_refl.
+  unfold shrincs_fxmss_lookup.
+  ssprove_valid.
+  fold @bind.
+  ssprove_valid.
+Qed.
+
+Lemma shrincs_stateful_partner_initial h pp root sp partner0 partner1 :
+  shrincs_stateful_partner_inv
+    (set_heap h shrincs_fxmss_st_loc (Some ((pp, partner0, root), sp)),
+     set_heap h shrincs_fxmss_st_loc (Some ((pp, partner1, root), sp))).
+Proof.
+split.
+- apply: heap_ignore_set_l;
+    first by rewrite /shrincs_stateful_partner_private mem_domm.
+  apply: heap_ignore_set_r;
+    first by rewrite /shrincs_stateful_partner_private mem_domm.
+  by move=> l hl.
+- rewrite /rel_app /get_side /= !get_set_heap_eq.
+  reflexivity.
+Qed.
 
 Definition shrincs_stateful_gen_body (sp : shrincs_setup) : raw_code (bytes 48) :=
   #assert shrincs_setup_valid sp ;;
