@@ -3,9 +3,10 @@
  * libshrincs - formally verified SHRINCS implementations.
  *)
 
-(** * Shrincs.internal.ssprove.shrincs.router.stateless_sign
+(** * Shrincs.internal.ssprove.shrincs.router.stateless_forge_sim
 
-    Signing tails and their coupling through the stateless router. *)
+    The complete terminal-oracle simulation, preserving shared ROM effects
+    before the stateless route is forwarded to SLH CHECK. *)
 
 From Shrincs.internal.ssprove.lib Require Import prelude toolkit.sample_seq
   toolkit.relational_rules chain.ud games.canonical.

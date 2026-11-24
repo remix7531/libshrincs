@@ -3,7 +3,7 @@
  * libshrincs - formally verified SHRINCS implementations.
  *)
 
-(** * Shrincs.internal.ssprove.shrincs.router.stateless_sign
+(** * Shrincs.internal.ssprove.shrincs.router.stateless_bound
 
     Perfect stateless routing and the canonical SLH advantage bound. *)
 
@@ -69,4 +69,36 @@ eapply (eq_rel_perf_ind _ _ (shrincs_stateless_inv q_s 0)).
     { by rewrite /shrincs_R_stateless /resolve /= coerce_kleisliE. }
     rewrite hr.
     exact: r_shrincs_stateless_forge.
+Qed.
+
+Lemma shrincs_stateless_route_probability hedged q_s q_h (A : nom_package)
+  (VA : ValidPackage (loc A) shrincs_prf_interface A_export A) :
+  Pr' (A ∘ shrincs_post_prf_route_game hedged q_s q_h true true)%sep true =
+  Pr' ((A ∘ shrincs_R_stateless hedged q_s q_h) ∘
+    slh_ideal_eucma_game hedged q_s true)%sep true.
+Proof.
+rewrite (@perfect_Pr shrincs_prf_interface
+  (shrincs_post_prf_route_game hedged q_s q_h true true)
+  (shrincs_R_stateless hedged q_s q_h ∘ slh_ideal_eucma_game hedged q_s true)%sep
+  A VA (shrincs_stateless_route_perfect hedged q_s q_h)).
+by rewrite sep_link_assoc.
+Qed.
+
+Theorem shrincs_stateless_route_advantage hedged q_s q_h L c vc :
+  Pr' (shrincs_forger false L c vc ∘
+    shrincs_post_prf_route_game hedged q_s q_h true true)%sep true =
+  AdvOf (slh_ideal_eucma_game hedged q_s)
+    (shrincs_forger false L c vc ∘ shrincs_R_stateless hedged q_s q_h)%sep.
+Proof.
+rewrite shrincs_stateless_advantage_success.
+apply: shrincs_stateless_route_probability.
+Qed.
+
+Corollary shrincs_stateless_route_bound hedged q_s q_h L c vc :
+  (Pr' (shrincs_forger false L c vc ∘
+    shrincs_post_prf_route_game hedged q_s q_h true true)%sep true <=
+  AdvOf (slh_ideal_eucma_game hedged q_s)
+    (shrincs_forger false L c vc ∘ shrincs_R_stateless hedged q_s q_h)%sep)%R.
+Proof.
+by rewrite shrincs_stateless_route_advantage.
 Qed.

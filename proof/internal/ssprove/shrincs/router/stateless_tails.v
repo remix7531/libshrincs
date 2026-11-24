@@ -3,7 +3,7 @@
  * libshrincs - formally verified SHRINCS implementations.
  *)
 
-(** * Shrincs.internal.ssprove.shrincs.router.stateless_sign
+(** * Shrincs.internal.ssprove.shrincs.router.stateless_tails
 
     Signing tails and their coupling through the stateless router. *)
 

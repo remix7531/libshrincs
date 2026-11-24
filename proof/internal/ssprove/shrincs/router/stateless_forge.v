@@ -3,9 +3,10 @@
  * libshrincs - formally verified SHRINCS implementations.
  *)
 
-(** * Shrincs.internal.ssprove.shrincs.router.stateless_sign
+(** * Shrincs.internal.ssprove.shrincs.router.stateless_forge
 
-    Signing tails and their coupling through the stateless router. *)
+    The intermediate verification invariant and the forwarded SLH terminal
+    verdict, including the final flag update. *)
 
 From Shrincs.internal.ssprove.lib Require Import prelude toolkit.sample_seq
   toolkit.relational_rules chain.ud games.canonical.
