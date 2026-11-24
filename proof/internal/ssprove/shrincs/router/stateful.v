@@ -976,3 +976,50 @@ rewrite -> (get_set_heap_neq _ shrincs_stateful_log_loc _
 move=> [he hs]; split; first by rewrite he.
 exact: shrincs_stateful_log_subset_cons hs.
 Qed.
+
+Definition shrincs_stateful_sim_sign_count : precond :=
+  rel_app [:: (lhs, path_rom.ps_scnt_loc); (rhs, shrincs_stateful_scnt_loc);
+    (rhs, shrincs_fxmss_scnt_loc)]
+    (fun total routed internal => total = routed /\ internal <= total).
+
+Lemma shrincs_stateful_sim_sign_count_put (l : Location) (v : l) :
+  l.1 \notin [:: path_rom.ps_scnt_loc.1; shrincs_stateful_scnt_loc.1;
+    shrincs_fxmss_scnt_loc.1] ->
+  put_pre_cond l v shrincs_stateful_sim_sign_count.
+Proof.
+move=> hl.
+apply: put_pre_cond_rel_app.
+exact: hl.
+Qed.
+
+Lemma shrincs_stateful_sim_sign_count_local s0 s1 :
+  shrincs_stateful_sim_sign_count (s0,s1) ->
+  shrincs_stateful_sim_sign_count
+    (set_heap s0 path_rom.ps_scnt_loc (get_heap s0 path_rom.ps_scnt_loc).+1,
+     set_heap s1 shrincs_stateful_scnt_loc
+       (get_heap s1 shrincs_stateful_scnt_loc).+1).
+Proof.
+rewrite /shrincs_stateful_sim_sign_count /rel_app /get_side.
+cbn [fst snd].
+rewrite !get_set_heap_eq !get_set_heap_neq //.
+move=> [he hb]; split; first by rewrite he.
+exact: leqW hb.
+Qed.
+
+Lemma shrincs_stateful_sim_sign_count_forward s0 s1 :
+  shrincs_stateful_sim_sign_count (s0,s1) ->
+  shrincs_stateful_sim_sign_count
+    (set_heap s0 path_rom.ps_scnt_loc (get_heap s0 path_rom.ps_scnt_loc).+1,
+     set_heap (set_heap s1 shrincs_stateful_scnt_loc
+       (get_heap s1 shrincs_stateful_scnt_loc).+1) shrincs_fxmss_scnt_loc
+       (get_heap s1 shrincs_fxmss_scnt_loc).+1).
+Proof.
+rewrite /shrincs_stateful_sim_sign_count /rel_app /get_side.
+cbn [fst snd].
+rewrite !get_set_heap_eq.
+rewrite -> (get_set_heap_neq _ shrincs_fxmss_scnt_loc _
+  shrincs_stateful_scnt_loc ltac:(reflexivity)).
+rewrite get_set_heap_eq.
+move=> [he hb]; split; first by rewrite he.
+by rewrite ltnS.
+Qed.
