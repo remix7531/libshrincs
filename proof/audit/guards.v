@@ -3603,3 +3603,57 @@ Check (@Shrincs.internal.ssprove.shrincs.guard.router_stateful.shrincs_stateful_
   Pr_code (code_link
     (resolve (shrincs_R_stateful hedged q_s q_h)
       (mkopsig path_rom.GEN shrincs_setup (bytes 48)) sp) G) h = Pr_code fail h).
+From Shrincs.internal.ssprove.shrincs Require Import router.stateless guard.router_stateless.
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.router_stateless.shrincs_stateless_gen_invalid_guard :
+  forall (hedged : bool) (q_s q_h : nat) (sp : shrincs_setup) (G : raw_package) (h : heap),
+  ~~ shrincs_setup_valid sp ->
+  Pr_code (code_link
+    (resolve (shrincs_R_stateless hedged q_s q_h)
+      (mkopsig path_rom.GEN shrincs_setup (bytes 48)) sp) G) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.router_stateless.shrincs_stateless_gen_twice :
+  forall (sp : shrincs_setup) (G : raw_package) (h : heap) (st : shrincs_prf_state),
+  get_heap h shrincs_prf_st_loc = Some st ->
+  Pr_code (code_link (shrincs_stateless_gen_body sp) G) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.router_stateless.shrincs_stateless_sign_no_key :
+  forall (hedged : bool) (q_s : nat) (request : shrincs_message × 'bool) (G : raw_package) (h : heap),
+  get_heap h shrincs_prf_st_loc = None ->
+  Pr_code (code_link (shrincs_stateless_sign_body hedged q_s request) G) h =
+    Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.router_stateless.shrincs_stateless_sign_budget_abort :
+  forall (hedged : bool) (q_s : nat) (request : shrincs_message × 'bool) (G : raw_package) (h : heap) (st : shrincs_prf_state),
+  get_heap h shrincs_prf_st_loc = Some st ->
+  get_heap h path_rom.ps_done_loc = false ->
+  (q_s <= get_heap h path_rom.ps_scnt_loc)%N ->
+  Pr_code (code_link (shrincs_stateless_sign_body hedged q_s request) G) h =
+    Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.router_stateless.shrincs_stateless_sign_after_forge :
+  forall (hedged : bool) (q_s : nat) (request : shrincs_message × 'bool) (G : raw_package) (h : heap),
+  get_heap h path_rom.ps_done_loc = true ->
+  Pr_code (code_link (shrincs_stateless_sign_body hedged q_s request) G) h =
+    Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.router_stateless.shrincs_stateless_forge_no_key :
+  forall (candidate : shrincs_message × shrincs_signature) (G : raw_package) (h : heap),
+  get_heap h shrincs_prf_st_loc = None ->
+  Pr_code (code_link (shrincs_stateless_check_body candidate) G) h =
+    Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.router_stateless.shrincs_stateless_forge_after_forge :
+  forall (candidate : shrincs_message × shrincs_signature) (G : raw_package) (h : heap),
+  get_heap h path_rom.ps_done_loc = true ->
+  Pr_code (code_link (shrincs_stateless_check_body candidate) G) h =
+    Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.router_stateless.shrincs_stateless_hash_budget_abort :
+  forall (hedged : bool) (q_s q_h : nat) (x : fxmss_sf_hash_input) (G : raw_package) (h : heap),
+  get_heap h path_rom.ps_done_loc = false ->
+  (q_h <= get_heap h path_rom.ps_hcnt_loc)%N ->
+  Pr_code (code_link
+    (resolve (shrincs_R_stateless hedged q_s q_h)
+      (mkopsig path_rom.HASH fxmss_sf_hash_input ('option (bytes 32))) x) G) h =
+    Pr_code fail h).
