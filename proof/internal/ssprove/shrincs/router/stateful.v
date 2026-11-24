@@ -1800,3 +1800,25 @@ case hb: (count < q_h).
 - cbn [assertD code_link].
   exact: r_fail.
 Qed.
+
+Lemma shrincs_stateful_uniform_keys_reindex pp sp :
+  shrincs_prf_uniform_keys pp sp =
+    (keys ← shrincs_fxmss_sample_keys shrincs_fxmss_sha256
+       (shrincs_fxmss_schedule sp) ;;
+     sl ← shrincs_stateful_uniform_keys pp ;;
+     ret (unionm (shrincs_stateful_flat_keys pp sp.1 (uint U8 sp.2)
+       (shrincs_fxmss_schedule sp) keys) sl)).
+Proof.
+rewrite shrincs_stateful_uniform_keys_split.
+rewrite (shrincs_stateful_sample_flat pp sp.1 (uint U8 sp.2)
+  (shrincs_fxmss_schedule sp) (shrincs_fxmss_prf_schedule_uniq sp)).
+rewrite /shrincs_stateful_uniform_keys.
+set draw := shrincs_fxmss_sample_keys shrincs_fxmss_sha256
+  (shrincs_fxmss_schedule sp).
+set sl_draw := shrincs_prf_sample_table (shrincs_stateful_stateless_schedule pp).
+clearbody draw sl_draw.
+rewrite bind_assoc.
+apply: bind_cong; first reflexivity.
+apply: functional_extensionality => keys.
+reflexivity.
+Qed.
