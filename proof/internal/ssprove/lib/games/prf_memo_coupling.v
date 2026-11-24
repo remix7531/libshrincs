@@ -9,7 +9,9 @@
     The relation records the query history and all-call counter. *)
 
 From Shrincs.internal.ssprove.lib Require Import prelude games.prf_memo
-  games.prf_memo_state toolkit.relational_rules toolkit.sample_seq.
+  games.prf_memo_state games.prf_derive toolkit.relational_rules
+  toolkit.sample_seq toolkit.probability.
+From mathcomp Require Import reals distr realsum.
 From Shrincs Require Import games.
 Import PackageNotation.
 #[local] Open Scope nat_scope.
@@ -186,3 +188,88 @@ exact: valid_ret.
 Qed.
 #[export] Existing Instance prf_memo_queries_valid.
 End Memo.
+
+(** Sampling the hidden key before any query is observationally invisible.
+    Losslessness is needed when the caller never reaches a PRF query. *)
+Lemma prf_presample_key (K : khf) q (LA : Locations)
+    (hkey : forall l : Location, fhas LA l -> l.1 != (prf.prf_k_loc K).1)
+    (hll : LosslessCode (kh_dK K))
+    {T : choiceType} {c : raw_code T} (vc : ValidCode LA (prf.I_PRF K) c) :
+  forall h, get_heap h (prf.prf_k_loc K) = None -> forall z,
+  dfst (Pr_code (code_link c (prf.PRF_game K q true)) h) z =
+  (\dlet_(k <- Pr_fst (kh_dK K))
+    dfst (Pr_code (code_link c (prf.PRF_game K q true))
+      (set_heap h (prf.prf_k_loc K) (Some k)))) z.
+Proof.
+induction vc as [a | o x k ho hk ih | l k hl hk ih | l v k hl hk ih | op k hk ih].
+- (* An unused hidden key integrates to unit mass. *)
+  move=> h he z.
+  cbn [code_link].
+  rewrite dPr_ret.
+  symmetry.
+  transitivity ((\dlet_(_ <- Pr_fst (kh_dK K)) dunit a) z).
+  { apply: eq_dlet_at => key. by rewrite dPr_ret. }
+  by rewrite (Pr_fstC hll).
+- (* Both guards precede key initialization. *)
+  move=> h he z.
+  fmap_invert ho.
+  cbn [code_link].
+  rewrite resolve_fq.
+  cbn [bind].
+  rewrite Pr_code_get.
+  case hb: (size (get_heap h (prf.prf_qs_loc K)) < q); last first.
+  { rewrite assertD_false dPr_bind_fail.
+    symmetry; apply: dlet_at0 => key.
+    rewrite Pr_code_get get_set_heap_neq // hb assertD_false.
+    exact: dPr_bind_fail. }
+  rewrite assertD_true.
+  cbn [bind].
+  case hf: (x \notin get_heap h (prf.prf_qs_loc K)); last first.
+  { rewrite assertD_false dPr_bind_fail.
+    symmetry; apply: dlet_at0 => key.
+    rewrite Pr_code_get get_set_heap_neq // hb assertD_true.
+    cbn [bind].
+    rewrite hf assertD_false.
+    exact: dPr_bind_fail. }
+  rewrite assertD_true.
+  cbn [bind].
+  rewrite Pr_code_put Pr_code_get get_set_heap_neq // he !bind_assoc.
+  cbn [bind].
+  rewrite dPr_dist.
+  apply: eq_dlet_at => key.
+  rewrite Pr_code_put.
+  rewrite Pr_code_get get_set_heap_neq // hb assertD_true.
+  cbn [bind].
+  rewrite hf assertD_true.
+  cbn [bind].
+  rewrite Pr_code_put Pr_code_get get_set_heap_neq // get_set_heap_eq.
+  cbn [bind].
+  by rewrite set_heap_commut.
+- (* Private caller reads cannot observe the key slot. *)
+  move=> h he z.
+  cbn [code_link].
+  have hn := hkey l hl.
+  rewrite Pr_code_get (ih _ h he z).
+  apply: eq_dlet_at => key.
+  by rewrite Pr_code_get get_set_heap_neq.
+- (* Private caller writes commute with key initialization. *)
+  move=> h he z.
+  cbn [code_link].
+  have hn := hkey l hl.
+  have he' : get_heap (set_heap h l v) (prf.prf_k_loc K) = None.
+  { by rewrite get_set_heap_neq // eq_sym. }
+  rewrite Pr_code_put (ih (set_heap h l v) he' z).
+  apply: eq_dlet_at => key.
+  by rewrite Pr_code_put set_heap_commut.
+- (* Independent sampling commutes with the hidden key. *)
+  move=> h he z.
+  cbn [code_link].
+  rewrite dPr_sample.
+  transitivity ((\dlet_(a <- op.π2) \dlet_(key <- Pr_fst (kh_dK K))
+    dfst (Pr_code (code_link (k a) (prf.PRF_game K q true))
+      (set_heap h (prf.prf_k_loc K) (Some key)))) z).
+  { apply: eq_dlet_at => a. exact: ih a h he z. }
+  rewrite dlet_commut.
+  apply: eq_dlet_at => key.
+  by rewrite dPr_sample.
+Qed.
