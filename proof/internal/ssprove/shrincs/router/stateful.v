@@ -1084,3 +1084,31 @@ rewrite -> (get_set_heap_neq _ shrincs_fxmss_done_loc _
   shrincs_stateful_done_loc ltac:(reflexivity)).
 by rewrite get_set_heap_eq.
 Qed.
+
+Definition shrincs_stateful_sim_rom : precond :=
+  rel_app [:: (lhs, shrincs_prf_rom_loc); (rhs, shrincs_fxmss_rom_loc)]
+    shrincs_fxmss_rom_rom_rel.
+
+Lemma shrincs_stateful_sim_rom_put (l : Location) (v : l) :
+  l.1 \notin [:: shrincs_prf_rom_loc.1; shrincs_fxmss_rom_loc.1] ->
+  put_pre_cond l v shrincs_stateful_sim_rom.
+Proof.
+move=> hl.
+apply: put_pre_cond_rel_app.
+exact: hl.
+Qed.
+
+Lemma shrincs_stateful_sim_rom_set s0 s1 x md :
+  shrincs_stateful_sim_rom (s0,s1) -> fxmss_sf_hash_valid x ->
+  shrincs_stateful_sim_rom
+    (set_heap s0 shrincs_prf_rom_loc
+       (setm (get_heap s0 shrincs_prf_rom_loc) x md),
+     set_heap s1 shrincs_fxmss_rom_loc
+       (setm (get_heap s1 shrincs_fxmss_rom_loc)
+         (shrincs_fxmss_rom_internal_query x) md)).
+Proof.
+rewrite /shrincs_stateful_sim_rom /rel_app /get_side.
+cbn [fst snd].
+rewrite !get_set_heap_eq.
+exact: shrincs_fxmss_rom_rom_rel_set.
+Qed.
