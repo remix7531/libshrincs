@@ -3337,3 +3337,141 @@ Check (@Shrincs.internal.ssprove.slh.guard.experiment.slh_sign_invalid :
   Pr_code (ret None)
     (set_heap (set_heap h slh_count_loc (get_heap h slh_count_loc).+1)
       slh_log_loc (cm :: get_heap h slh_log_loc))).
+
+From Shrincs.internal.ssprove.shrincs Require Import prf.experiment guard.prf.
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_post_prf_gen_only :
+  forall (hedged : bool) (q_s q_h : nat) (sp : shrincs_setup) (n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.shrincs.prf.experiment.shrincs_post_prf_game hedged q_s q_h)
+    (guard_calls (mkopsig path_rom.GEN shrincs_setup (bytes 48)) sp n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_post_prf_sign_only :
+  forall (hedged : bool) (q_s q_h : nat) (q : shrincs_message × 'bool)
+    (n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.shrincs.prf.experiment.shrincs_post_prf_game hedged q_s q_h)
+    (guard_calls (mkopsig path_rom.SIGN (shrincs_message × 'bool)
+      ('option shrincs_signature)) q n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_post_prf_hash_only :
+  forall (hedged : bool) (q_s q_h : nat) (x : fxmss_sf_hash_input)
+    (n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.shrincs.prf.experiment.shrincs_post_prf_game hedged q_s q_h)
+    (guard_calls (mkopsig path_rom.HASH fxmss_sf_hash_input
+      ('option (bytes 32))) x n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_post_prf_terminal_abort_equiv :
+  forall (hedged : bool) (q_s q_h : nat)
+    (candidate : shrincs_message × shrincs_signature) (answer : bool),
+  (_ ← resolve (Shrincs.internal.ssprove.shrincs.prf.experiment.shrincs_post_prf_game hedged q_s q_h true)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer) =
+  (_ ← resolve (Shrincs.internal.ssprove.shrincs.prf.experiment.shrincs_post_prf_game hedged q_s q_h false)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer)).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_prf_sign_no_key :
+  forall (randomizer : bytes 16 -> kh_M shrincs_khf_prf_msg -> raw_code (bytes 16))
+    (hedged : bool) (q_s : nat) (q : shrincs_message × 'bool) (h : heap),
+  get_heap h shrincs_prf_st_loc = None ->
+  Pr_code (shrincs_prf_sign_body randomizer hedged q_s q) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_prf_sign_budget :
+  forall (randomizer : bytes 16 -> kh_M shrincs_khf_prf_msg -> raw_code (bytes 16))
+    (hedged : bool) (q_s : nat) (q : shrincs_message × 'bool) (h : heap)
+    (st : shrincs_prf_state),
+  get_heap h shrincs_prf_st_loc = Some st ->
+  get_heap h path_rom.ps_done_loc = false ->
+  (q_s <= get_heap h path_rom.ps_scnt_loc)%N ->
+  Pr_code (shrincs_prf_sign_body randomizer hedged q_s q) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_prf_sign_after_forge :
+  forall (randomizer : bytes 16 -> kh_M shrincs_khf_prf_msg -> raw_code (bytes 16))
+    (hedged : bool) (q_s : nat) (q : shrincs_message × 'bool) (h : heap)
+    (st : shrincs_prf_state),
+  get_heap h shrincs_prf_st_loc = Some st ->
+  get_heap h path_rom.ps_done_loc = true ->
+  Pr_code (shrincs_prf_sign_body randomizer hedged q_s q) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_prf_gen_twice :
+  forall (keys : bytes 16 -> shrincs_setup -> raw_code shrincs_prf_key_table)
+    (msgkey : raw_code (bytes 16)) (sp : shrincs_setup) (h : heap)
+    (st : shrincs_prf_state),
+  get_heap h shrincs_prf_st_loc = Some st ->
+  Pr_code (shrincs_prf_gen_body keys msgkey sp) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_prf_forge_no_key :
+  forall (bit : bool) (candidate : shrincs_message × shrincs_signature) (h : heap),
+  get_heap h shrincs_prf_st_loc = None ->
+  Pr_code (shrincs_prf_forge_body bit candidate) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_prf_forge_after_forge :
+  forall (bit : bool) (candidate : shrincs_message × shrincs_signature)
+    (h : heap) (st : shrincs_prf_state),
+  get_heap h shrincs_prf_st_loc = Some st ->
+  get_heap h path_rom.ps_done_loc = true ->
+  Pr_code (shrincs_prf_forge_body bit candidate) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_prf_sign_invalid :
+  forall (randomizer : bytes 16 -> kh_M shrincs_khf_prf_msg -> raw_code (bytes 16))
+    (hedged : bool) (q_s : nat) (q : shrincs_message × 'bool) (h : heap)
+    (st : shrincs_prf_state),
+  get_heap h shrincs_prf_st_loc = Some st ->
+  get_heap h path_rom.ps_done_loc = false ->
+  (get_heap h path_rom.ps_scnt_loc < q_s)%N ->
+  ~~ fxmss_sf_message_valid q.1 ->
+  Pr_code (shrincs_prf_sign_body randomizer hedged q_s q) h =
+  Pr_code (ret None)
+    (set_heap (set_heap h path_rom.ps_scnt_loc (get_heap h path_rom.ps_scnt_loc).+1)
+      shrincs_prf_log_loc (q.1 :: get_heap h shrincs_prf_log_loc))).
+
+From Shrincs.internal.ssprove.shrincs Require Import prf.reduction.
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_keyed_terminal_abort_equiv :
+  forall (hedged : bool) (q_s q_h : nat)
+    (candidate : shrincs_message × shrincs_signature) (answer : bool),
+  (_ ← resolve (shrincs_keyed_game hedged q_s q_h true)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer) =
+  (_ ← resolve (shrincs_keyed_game hedged q_s q_h false)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer)).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_sampledkey_terminal_abort_equiv :
+  forall (hedged : bool) (q_s q_h : nat)
+    (candidate : shrincs_message × shrincs_signature) (answer : bool),
+  (_ ← resolve (shrincs_sampledkey_game hedged q_s q_h true)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer) =
+  (_ ← resolve (shrincs_sampledkey_game hedged q_s q_h false)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer)).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_R_prf_terminal_abort_equiv :
+  forall (hedged : bool) (q_s q_h : nat)
+    (candidate : shrincs_message × shrincs_signature) (answer : bool),
+  (_ ← resolve (shrincs_R_prf_memo hedged q_s q_h true)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer) =
+  (_ ← resolve (shrincs_R_prf_memo hedged q_s q_h false)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer)).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_R_prf_msg_terminal_abort_equiv :
+  forall (hedged : bool) (q_s q_h : nat)
+    (candidate : shrincs_message × shrincs_signature) (answer : bool),
+  (_ ← resolve (shrincs_R_prf_msg_memo hedged q_s q_h true)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer) =
+  (_ ← resolve (shrincs_R_prf_msg_memo hedged q_s q_h false)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer)).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_keyed_gen_only :
+  forall (hedged : bool) (q_s q_h : nat) (sp : shrincs_setup) (n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.shrincs.prf.reduction.shrincs_keyed_game hedged q_s q_h)
+    (guard_calls (mkopsig path_rom.GEN shrincs_setup (bytes 48)) sp n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_sampledkey_gen_only :
+  forall (hedged : bool) (q_s q_h : nat) (sp : shrincs_setup) (n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.shrincs.prf.reduction.shrincs_sampledkey_game hedged q_s q_h)
+    (guard_calls (mkopsig path_rom.GEN shrincs_setup (bytes 48)) sp n answer) = 0%R).
