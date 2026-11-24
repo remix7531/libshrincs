@@ -878,3 +878,43 @@ exact (@shrincs_fxmss_post_prf_bound
   (shrincs_fxmss_resources_of q_s q_h) B vB hB).
 Qed.
 
+(** The live simulation keeps the split keys and path-filtered leaf counter
+    together. Unrelated writes preserve this location group independently. *)
+Definition shrincs_stateful_sim_state
+    (full : option shrincs_prf_state)
+    (router : option (shrincs_prf_key_table × bytes 48))
+    (internal : option shrincs_fxmss_state)
+    (keys : shrincs_fxmss_key_table)
+    (ks kp : option (bytes 16)) (next : nat) : Prop :=
+  match full, router, internal with
+  | None, None, None => next = 0
+  | Some (table, (msgkey, (pk, (sp, n)))), Some (sl, rpk),
+      Some ((pp, partner, root), isp) =>
+      pk = rpk /\ sp = isp /\ n = next /\
+      shrincs_fxmss_structure_legal sp.1 sp.2 /\
+      slice pk 0 16 = pp /\ slice pk 32 16 = root /\
+      table = unionm (shrincs_stateful_flat_keys pp sp.1 (uint U8 sp.2)
+        (shrincs_fxmss_schedule sp) keys) sl /\
+      known_message_keys_total (shrincs_fxmss_schedule sp) keys /\
+      isSome ks /\ isSome kp
+  | _, _, _ => False
+  end.
+
+Definition shrincs_stateful_sim_keys : precond :=
+  rel_app [:: (lhs, shrincs_prf_st_loc); (rhs, shrincs_stateful_st_loc);
+    (rhs, shrincs_fxmss_st_loc); (rhs, shrincs_fxmss_keys_loc);
+    (rhs, shrincs_fxmss_ks_loc); (rhs, shrincs_fxmss_kp_loc);
+    (rhs, shrincs_fxmss_next_loc)] shrincs_stateful_sim_state.
+
+Lemma shrincs_stateful_sim_keys_put (l : Location) (v : l) :
+  l.1 \notin [:: shrincs_prf_st_loc.1; shrincs_stateful_st_loc.1;
+    shrincs_fxmss_st_loc.1; shrincs_fxmss_keys_loc.1;
+    shrincs_fxmss_ks_loc.1; shrincs_fxmss_kp_loc.1;
+    shrincs_fxmss_next_loc.1] ->
+  put_pre_cond l v shrincs_stateful_sim_keys.
+Proof.
+move=> hl.
+apply: put_pre_cond_rel_app.
+exact: hl.
+Qed.
+
