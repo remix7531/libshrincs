@@ -196,3 +196,213 @@ case hm: (getm (get_heap s0 shrincs_prf_randomizers_loc) m) => [y|].
   split; first reflexivity.
   exact: shrincs_prf_msg_inv_insert hi.
 Qed.
+
+From Shrincs.internal.ssprove.shrincs Require Import prf.reduction.
+
+Lemma shrincs_prf_msg_inv_invariant hedged q_s q_h bit :
+  Invariant (loc (shrincs_post_prf_game hedged q_s q_h bit))
+    (unionm (loc (shrincs_R_prf_msg_memo hedged q_s q_h bit))
+      (unionm (loc (R_prf_memo shrincs_khf_prf_msg q_s))
+        (loc (prf.PRF_game shrincs_khf_prf_msg q_s false))))
+    (shrincs_prf_msg_inv q_s 0).
+Proof.
+rewrite /shrincs_prf_msg_inv.
+ssprove_invariant.
+cbv beta iota delta [shrincs_prf_msg_rel].
+rewrite /rel_empty /=.
+split.
+- reflexivity.
+- exact: prf_memo_log_empty.
+- reflexivity.
+- exact: leq0n.
+Qed.
+
+Definition shrincs_prf_msg_common_locations : Locations :=
+  [fmap shrincs_prf_st_loc; shrincs_prf_log_loc; shrincs_prf_rom_loc;
+    path_rom.ps_done_loc; path_rom.ps_hcnt_loc].
+
+Lemma r_shrincs_prf_msg_common q_s slack {T : choiceType} (c : raw_code T) :
+  ValidCode shrincs_prf_msg_common_locations [interface] c ->
+  ⊢ ⦃ fun '(s0,s1) => shrincs_prf_msg_inv q_s slack (s0,s1) ⦄ c ≈ c
+    ⦃ fun '(y0,s0) '(y1,s1) => y0=y1 /\ shrincs_prf_msg_inv q_s slack (s0,s1) ⦄.
+Proof.
+move=> vc.
+eapply (@r_reflexivity_alt _ shrincs_prf_msg_common_locations
+  (shrincs_prf_msg_inv q_s slack) c vc).
+- move=> l hl s0 s1 [hi hr].
+  apply: hi.
+  by fmap_invert hl; fmap_solve.
+- move=> l v hl.
+  apply: shrincs_prf_msg_inv_put.
+  by fmap_invert hl.
+Qed.
+
+Lemma r_shrincs_prf_msg_common_link q_s slack {T : choiceType}
+    (c : raw_code T) p0 p1 :
+  ValidCode shrincs_prf_msg_common_locations [interface] c ->
+  ⊢ ⦃ fun '(s0,s1) => shrincs_prf_msg_inv q_s slack (s0,s1) ⦄
+    c ≈ code_link (code_link c p0) p1
+    ⦃ fun '(y0,s0) '(y1,s1) => y0=y1 /\ shrincs_prf_msg_inv q_s slack (s0,s1) ⦄.
+Proof.
+move=> vc.
+rewrite !(code_link_scheme _ _ _ _ vc).
+exact: r_shrincs_prf_msg_common vc.
+Qed.
+
+Lemma shrincs_prf_gen_common_valid sp :
+  ValidCode shrincs_prf_msg_common_locations [interface]
+    (shrincs_prf_gen_body shrincs_prf_uniform_keys (ret (zeros 16)) sp).
+Proof. rewrite /shrincs_prf_gen_body; ssprove_valid. exact: shrincs_prf_uniform_keys_valid. Qed.
+
+Lemma shrincs_prf_hash_common_valid q_h x :
+  ValidCode shrincs_prf_msg_common_locations [interface]
+    (path_rom.hash_body (shrincs_rom_scheme false) q_h x).
+Proof. rewrite /path_rom.hash_body /path_rom.shared_lookup; ssprove_valid. Qed.
+
+Lemma shrincs_prf_forge_common_valid bit candidate :
+  ValidCode shrincs_prf_msg_common_locations [interface]
+    (shrincs_prf_forge_body bit candidate).
+Proof.
+rewrite /shrincs_prf_forge_body /shrincs_prf_check_body
+  /path_rom.optional_lookup /path_rom.shared_lookup.
+ssprove_valid.
+Qed.
+
+Lemma r_shrincs_prf_msg_sign_ideal hedged q_s request :
+  ⊢ ⦃ fun '(s0,s1) => shrincs_prf_msg_inv q_s 0 (s0,s1) ⦄
+    shrincs_prf_sign_body (fun _ => shrincs_prf_randomizer) hedged q_s request
+    ≈ code_link (code_link
+        (shrincs_prf_sign_body (fun _ => shrincs_prf_msg_query) hedged q_s request)
+        (R_prf_memo shrincs_khf_prf_msg q_s))
+        (prf.PRF_game shrincs_khf_prf_msg q_s false)
+    ⦃ fun '(y0,s0) '(y1,s1) => y0=y1 /\ shrincs_prf_msg_inv q_s 0 (s0,s1) ⦄.
+Proof.
+rewrite /shrincs_prf_sign_body.
+cbn [code_link bind].
+eapply (@r_get_remember_lhs _ _ shrincs_prf_st_loc _ _ (shrincs_prf_msg_inv q_s 0) _) => sto.
+eapply (r_get_rhs_known shrincs_prf_st_loc sto).
+{ move=> s0 s1 [[hi hr] hs].
+  have he := hi shrincs_prf_st_loc (ltac:(fmap_solve)).
+  by rewrite -he; exact: hs. }
+fold @code_link.
+rewrite !code_link_assertD.
+eapply r_assertD; first by [].
+move=> hsto hsto'.
+case: sto hsto hsto' => [st|] hsto hsto'; last discriminate.
+eapply r_get_remember_lhs => done.
+eapply (r_get_rhs_known path_rom.ps_done_loc done).
+{ move=> s0 s1 [[[hi hr] hs] hd].
+  have he := hi path_rom.ps_done_loc (ltac:(fmap_solve)).
+  by rewrite -he; exact: hd. }
+fold @code_link.
+rewrite !code_link_assertD.
+eapply r_assertD; first by [].
+move=> hd _.
+eapply r_get_remember_lhs => count.
+eapply (r_get_rhs_known path_rom.ps_scnt_loc count).
+{ move=> s0 s1 [[[[hi hr] hs] hd'] hc].
+  have he := hi path_rom.ps_scnt_loc (ltac:(fmap_solve)).
+  by rewrite -he; exact: hc. }
+fold @code_link.
+rewrite !code_link_assertD.
+eapply r_assertD; first by [].
+move=> hb _.
+apply r_put_lhs.
+apply r_put_rhs.
+eapply rpre_weaken_rule with (pre := fun '(s0,s1) => shrincs_prf_msg_inv q_s 1 (s0,s1)); last first.
+{ move=> s0 s1 [u [[v [h ->]] ->]].
+  case: h => [[[hi hs] hd'] hc].
+  exact: shrincs_prf_msg_inv_charge hi hc hb. }
+cbn [code_link bind].
+eapply (@rsame_head_cmd_alt _ _ _ _ (cmd_get shrincs_prf_log_loc)); first apply cmd_get_preserve_pre.
+{ move=> s0 s1 [hi hr]. exact: hi shrincs_prf_log_loc (ltac:(fmap_solve)). }
+move=> log.
+cbn [code_link bind].
+eapply (@rsame_head_cmd_alt _ _ (fun _ => _) (fun _ => _)
+  (cmd_put shrincs_prf_log_loc (request.1 :: log))); first apply cmd_put_preserve_pre.
+{ apply: shrincs_prf_msg_inv_put. by []. }
+move=> [].
+case hm: (fxmss_sf_message_valid request.1); last first.
+{ cbn [code_link]. apply r_ret.
+  move=> s0 s1 hi; split; first reflexivity.
+  exact: shrincs_prf_msg_inv_ready hi. }
+case: st hsto hsto' => [table [kp [pk [sp next]]]] hsto hsto'.
+cbn beta iota zeta.
+case hp: request.2.
+- rewrite /getSome.
+  fold @code_link.
+  rewrite !code_link_bind
+    !(code_link_scheme _ _ _ _ (prog_valid (shrincs_prf_msg_randomness hedged (slice pk 0 16)))).
+  eapply r_scheme_bind; first exact: prog_valid.
+  move=> random.
+  rewrite !code_link_bind.
+  eapply r_bind with (mid := fun '(y0,s0) '(y1,s1) => y0=y1 /\ shrincs_prf_msg_inv q_s 0 (s0,s1)).
+  + rewrite !bind_ret.
+    have h := r_shrincs_prf_randomizer_ideal q_s
+      (inputs.shrincs_slh_prf_msg_input random
+        (shrincs_sf_bound_message request.1.2 request.1.1 (slice pk 32 16))).
+    rewrite /shrincs_prf_msg_query /= bind_ret in h.
+    exact: h.
+  + move=> y0 y1.
+    cbn [code_link]. apply r_ret.
+    by move=> s0 s1 [-> hi]; split.
+- rewrite /getSome.
+  case ha: (shape.shrincs_fxmss_select_leaf sp.1 sp.2 next) => [a|]; last first.
+  { cbn [code_link]. apply r_ret.
+    move=> s0 s1 hi; split; first reflexivity.
+    exact: shrincs_prf_msg_inv_ready hi. }
+  cbn [code_link bind].
+  eapply (@rsame_head_cmd_alt _ _ (fun _ => _) (fun _ => _)
+    (cmd_put shrincs_prf_st_loc (Some (table,(kp,(pk,(sp,next.+1)))))));
+    first apply cmd_put_preserve_pre.
+  { apply: shrincs_prf_msg_inv_put. by []. }
+  move=> [].
+  fold @code_link.
+  rewrite !code_link_bind.
+  eapply r_bind with (mid := fun '(y0,s0) '(y1,s1) => y0=y1 /\ shrincs_prf_msg_inv q_s 0 (s0,s1)).
+  + rewrite !bind_ret.
+    have h := r_shrincs_prf_randomizer_ideal q_s
+      (inputs.shrincs_fxmss_prf_msg_input (slice pk 0 16) a
+        (shrincs_sf_bound_message request.1.2 request.1.1 (slice pk 16 16))).
+    rewrite /shrincs_prf_msg_query /= bind_ret in h.
+    exact: h.
+  + move=> y0 y1.
+    apply rpre_hypothesis_rule => s0 s1 [he hi].
+    subst y0.
+    eapply rpre_weaken_rule with (pre := fun '(t0,t1) => shrincs_prf_msg_inv q_s 0 (t0,t1));
+      last by move=> t0 t1 [/= -> ->].
+    apply: r_shrincs_prf_msg_common_link.
+    rewrite /path_rom.shared_lookup.
+    ssprove_valid.
+Qed.
+
+Lemma shrincs_R_prf_msg_ideal hedged q_s q_h bit :
+  perfect shrincs_prf_interface (shrincs_post_prf_game hedged q_s q_h bit)
+    (shrincs_R_prf_msg hedged q_s q_h bit ∘
+      prf.PRF_game shrincs_khf_prf_msg q_s false).
+Proof.
+rewrite /shrincs_R_prf_msg.
+ssprove_share.
+eapply prove_perfect.
+eapply (eq_rel_perf_ind _ _ (shrincs_prf_msg_inv q_s 0)).
+- change (Invariant (loc (shrincs_post_prf_game hedged q_s q_h bit))
+    (unionm (unionm (loc (shrincs_R_prf_msg_memo hedged q_s q_h bit))
+      (loc (R_prf_memo shrincs_khf_prf_msg q_s)))
+        (loc (prf.PRF_game shrincs_khf_prf_msg q_s false)))
+    (shrincs_prf_msg_inv q_s 0)).
+  rewrite -unionmA.
+  exact: shrincs_prf_msg_inv_invariant.
+- intros id S T arg has.
+  fmap_invert has.
+  + rewrite !resolve_link /shrincs_post_prf_game /shrincs_R_prf_msg_memo !shrincs_prf_resolve_gen.
+    apply: r_shrincs_prf_msg_common_link.
+    exact: shrincs_prf_gen_common_valid.
+  + rewrite !resolve_link /shrincs_post_prf_game /shrincs_R_prf_msg_memo !shrincs_prf_resolve_sign.
+    exact: r_shrincs_prf_msg_sign_ideal.
+  + rewrite !resolve_link /shrincs_post_prf_game /shrincs_R_prf_msg_memo !shrincs_prf_resolve_hash.
+    apply: r_shrincs_prf_msg_common_link.
+    exact: shrincs_prf_hash_common_valid.
+  + rewrite !resolve_link /shrincs_post_prf_game /shrincs_R_prf_msg_memo !shrincs_prf_resolve_forge.
+    apply: r_shrincs_prf_msg_common_link.
+    exact: shrincs_prf_forge_common_valid.
+Qed.
