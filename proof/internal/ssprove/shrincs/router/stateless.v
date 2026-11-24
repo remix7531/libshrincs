@@ -284,3 +284,85 @@ Lemma shrincs_stateless_schedule :
 Proof.
 exact (shrincs_stateless_schedule_power (expn 2)).
 Qed.
+
+Lemma shrincs_stateless_reindex_congr pp addresses tab tab' :
+  (forall a, a \in addresses ->
+    getm tab (shrincs_slh_prf_address_input pp a) =
+    getm tab' (shrincs_slh_prf_address_input pp a)) ->
+  shrincs_slh_reindex_table pp tab addresses =
+    shrincs_slh_reindex_table pp tab' addresses.
+Proof.
+elim: addresses => [|a rest ih] h; first reflexivity.
+rewrite /shrincs_slh_reindex_table -/shrincs_slh_reindex_table (h a (mem_head a rest)).
+congr (setm _ a _).
+apply: ih => x hx.
+apply: h.
+by rewrite in_cons hx orbT.
+Qed.
+
+Lemma shrincs_stateless_reindex_set_absent pp addresses tab input key :
+  input \notin [seq shrincs_slh_prf_address_input pp a | a <- addresses] ->
+  shrincs_slh_reindex_table pp (setm tab input key) addresses =
+    shrincs_slh_reindex_table pp tab addresses.
+Proof.
+move=> hn.
+apply: shrincs_stateless_reindex_congr => a ha.
+rewrite setmE.
+case: eqP => [he|hne]; last reflexivity.
+exfalso.
+apply: (negP hn).
+rewrite -he.
+exact: map_f ha.
+Qed.
+
+Lemma shrincs_stateless_reindex_cons pp a addresses tab key :
+  shrincs_slh_prf_address_input pp a \notin
+    [seq shrincs_slh_prf_address_input pp x | x <- addresses] ->
+  shrincs_slh_reindex_table pp
+    (setm tab (shrincs_slh_prf_address_input pp a) key) (a :: addresses) =
+  setm (shrincs_slh_reindex_table pp tab addresses) a key.
+Proof.
+move=> hn.
+rewrite /shrincs_slh_reindex_table -/shrincs_slh_reindex_table setmE eqxx.
+by rewrite (shrincs_stateless_reindex_set_absent pp addresses tab _ key hn).
+Qed.
+
+Lemma shrincs_stateless_sample_cons m ms :
+  shrincs_prf_sample_table (m :: ms) =
+    (key ← dBytes 16 ;;
+     tab ← shrincs_prf_sample_table ms ;;
+     ret (setm tab m key)).
+Proof.
+rewrite /shrincs_prf_sample_table.
+change (dBytes 16) with (kh_dN shrincs_khf_prf).
+generalize (kh_dN shrincs_khf_prf) => d.
+cbn [size sample_seq].
+rewrite !bind_assoc.
+congr (bind _ _).
+apply boolp.funext => key.
+rewrite !bind_assoc.
+congr (bind _ _).
+Qed.
+
+Lemma shrincs_stateless_sample_reindex pp addresses :
+  uniq [seq shrincs_slh_prf_address_input pp a | a <- addresses] ->
+  (tab ← shrincs_prf_sample_table
+    [seq shrincs_slh_prf_address_input pp a | a <- addresses] ;;
+   ret (shrincs_slh_reindex_table pp tab addresses)) =
+  slh_sample_keys addresses.
+Proof.
+elim: addresses => [|a rest ih].
+- reflexivity.
+- move=> /andP [hn hu].
+  rewrite /map -/map shrincs_stateless_sample_cons
+    /slh_sample_keys -/slh_sample_keys.
+  generalize (dBytes 16) => d.
+  rewrite !bind_assoc.
+  congr (bind _ _).
+  apply boolp.funext => key.
+  rewrite -(ih hu) !bind_assoc.
+  congr (bind _ _).
+  apply boolp.funext => tab.
+  cbn [bind].
+  by rewrite shrincs_stateless_reindex_cons.
+Qed.
