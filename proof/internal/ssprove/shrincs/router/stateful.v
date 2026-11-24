@@ -1589,3 +1589,97 @@ move=> [hi hl]; split.
         /shrincs_stateful_locations !domm_set !in_fset1U eqxx !orbT.
 - exact: shrincs_stateful_sim_live_hash_charge hl.
 Qed.
+
+Lemma shrincs_stateful_sim_live_rom_set s0 s1 x md :
+  shrincs_stateful_sim_live (s0,s1) -> fxmss_sf_hash_valid x ->
+  shrincs_stateful_sim_live
+    (set_heap s0 shrincs_prf_rom_loc
+       (setm (get_heap s0 shrincs_prf_rom_loc) x md),
+     set_heap s1 shrincs_fxmss_rom_loc
+       (setm (get_heap s1 shrincs_fxmss_rom_loc)
+         (shrincs_fxmss_rom_internal_query x) md)).
+Proof.
+rewrite /shrincs_stateful_sim_live /inv_conj.
+move=> [[hi hr] hc] hx.
+split.
+- split.
+  + move: hi.
+    rewrite /shrincs_stateful_sim_keys /shrincs_stateful_sim_logs
+      /shrincs_stateful_sim_sign_count /shrincs_stateful_sim_hash_count
+      /shrincs_stateful_sim_flags /rel_app /get_side.
+    cbn [fst snd].
+    by rewrite !get_set_heap_neq.
+  + exact: shrincs_stateful_sim_rom_set hr hx.
+- move: hc.
+  rewrite /shrincs_stateful_sim_randomizers /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq.
+Qed.
+
+Lemma shrincs_stateful_sim_heap_rom_set s0 s1 x md :
+  heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+    shrincs_stateful_sim_live (s0,s1) ->
+  fxmss_sf_hash_valid x ->
+  heap_ignore shrincs_stateful_sim_private
+    (set_heap s0 shrincs_prf_rom_loc
+       (setm (get_heap s0 shrincs_prf_rom_loc) x md),
+     set_heap s1 shrincs_fxmss_rom_loc
+       (setm (get_heap s1 shrincs_fxmss_rom_loc)
+         (shrincs_fxmss_rom_internal_query x) md)) /\
+  shrincs_stateful_sim_live
+    (set_heap s0 shrincs_prf_rom_loc
+       (setm (get_heap s0 shrincs_prf_rom_loc) x md),
+     set_heap s1 shrincs_fxmss_rom_loc
+       (setm (get_heap s1 shrincs_fxmss_rom_loc)
+         (shrincs_fxmss_rom_internal_query x) md)).
+Proof.
+move=> [hi hl] hx; split.
+- apply: heap_ignore_set_l.
+  + by rewrite /shrincs_stateful_sim_private domm_union in_fsetU
+      /shrincs_prf_locations !domm_set !in_fset1U eqxx !orbT.
+  + apply: heap_ignore_set_r hi.
+    by rewrite /shrincs_stateful_sim_private !domm_union !in_fsetU
+      /shrincs_fxmss_locs !domm_set !in_fset1U eqxx !orbT.
+- exact: shrincs_stateful_sim_live_rom_set hl hx.
+Qed.
+
+Lemma shrincs_stateful_rom_lookup_couple x :
+  fxmss_sf_hash_valid x ->
+  ⊢ ⦃ fun '(s0,s1) => heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+      shrincs_stateful_sim_live (s0,s1) ⦄
+    path_rom.shared_lookup (shrincs_rom_scheme false) x ≈
+    shrincs_fxmss_lookup shrincs_fxmss_sha256 (shrincs_fxmss_rom_internal_query x)
+  ⦃ fun '(v0,s0) '(v1,s1) => v0 = v1 /\
+      (heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+       shrincs_stateful_sim_live (s0,s1)) ⦄.
+Proof.
+move=> hx.
+rewrite /path_rom.shared_lookup /shrincs_fxmss_lookup.
+eapply r_get_remember_lhs with
+  (pre := fun '(s0,s1) => heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+    shrincs_stateful_sim_live (s0,s1)) => mp.
+eapply r_get_remember_rhs => mi.
+eapply (r_fact (getm mp x = getm mi (shrincs_fxmss_rom_internal_query x))).
+- move=> s0 s1 [[hinv hp] hi].
+  have hr : shrincs_stateful_sim_rom (s0,s1) := proj2 (proj1 (proj2 hinv)).
+  rewrite /shrincs_stateful_sim_rom /rel_app /get_side in hr.
+  cbn [fst snd] in hr.
+  have hm := hr x hx.
+  rewrite /rem_inv /get_side /= in hp hi.
+  by rewrite hp hi in hm.
+- move=> hm.
+  rewrite -hm.
+  case: (getm mp x) => [md|].
+  + apply: r_ret.
+    by move=> s0 s1 [[hinv hp] hi].
+  + eapply (r_scheme_bind (dBytes 32)); first exact: prog_valid.
+    move=> md.
+    apply: r_put_lhs.
+    apply: r_put_rhs.
+    apply: r_ret.
+    move=> s0 s1 [s1' [[s0' [[[hinv hp] hi] ->]] ->]].
+    split; first reflexivity.
+    rewrite /rem_inv /get_side /= in hp hi.
+    rewrite -hp -hi.
+    exact: shrincs_stateful_sim_heap_rom_set hinv hx.
+Qed.
