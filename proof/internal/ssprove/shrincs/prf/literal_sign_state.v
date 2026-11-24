@@ -112,3 +112,18 @@ clear hl hq.
 case: b; first discriminate.
 case: (q == d); discriminate.
 Qed.
+
+Lemma r_shrincs_prf_literal_exhausted hedged p t :
+  shrincs_prf_literal_state_rel p t ->
+  ⊢ ⦃ fun '(s0,s1) => shrincs_prf_literal_at t (s0,s1) ⦄
+    (#put path_rom.ps_st_loc (shrincs_rom_scheme hedged) := p ;;
+      ret (@None shrincs_signature)) ≈ ret None
+    ⦃ fun '(y0,s0) '(y1,s1) => y0=y1 /\ shrincs_prf_literal_inv (s0,s1) ⦄.
+Proof.
+move=> hr.
+apply r_put_lhs.
+apply r_ret.
+move=> s0 s1 [u [hi ->]].
+split; first reflexivity.
+exact: (shrincs_prf_literal_at_set_left p t u s1 hi hr).1.
+Qed.
