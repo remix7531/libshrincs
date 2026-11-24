@@ -1023,3 +1023,35 @@ rewrite get_set_heap_eq.
 move=> [he hb]; split; first by rewrite he.
 by rewrite ltnS.
 Qed.
+
+Definition shrincs_stateful_sim_hash_count : precond :=
+  rel_app [:: (lhs, path_rom.ps_hcnt_loc); (rhs, shrincs_stateful_hcnt_loc);
+    (rhs, shrincs_fxmss_hcnt_loc)]
+    (fun total routed internal => total = routed /\ total = internal).
+
+Lemma shrincs_stateful_sim_hash_count_put (l : Location) (v : l) :
+  l.1 \notin [:: path_rom.ps_hcnt_loc.1; shrincs_stateful_hcnt_loc.1;
+    shrincs_fxmss_hcnt_loc.1] ->
+  put_pre_cond l v shrincs_stateful_sim_hash_count.
+Proof.
+move=> hl.
+apply: put_pre_cond_rel_app.
+exact: hl.
+Qed.
+
+Lemma shrincs_stateful_sim_hash_count_charge s0 s1 :
+  shrincs_stateful_sim_hash_count (s0,s1) ->
+  shrincs_stateful_sim_hash_count
+    (set_heap s0 path_rom.ps_hcnt_loc (get_heap s0 path_rom.ps_hcnt_loc).+1,
+     set_heap (set_heap s1 shrincs_stateful_hcnt_loc
+       (get_heap s1 shrincs_stateful_hcnt_loc).+1) shrincs_fxmss_hcnt_loc
+       (get_heap s1 shrincs_fxmss_hcnt_loc).+1).
+Proof.
+rewrite /shrincs_stateful_sim_hash_count /rel_app /get_side.
+cbn [fst snd].
+rewrite !get_set_heap_eq.
+rewrite -> (get_set_heap_neq _ shrincs_fxmss_hcnt_loc _
+  shrincs_stateful_hcnt_loc ltac:(reflexivity)).
+rewrite get_set_heap_eq.
+by move=> [-> ->].
+Qed.
