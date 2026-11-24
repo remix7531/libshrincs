@@ -14,7 +14,7 @@ From Shrincs.internal.ssprove.lib Require Import prelude games.canonical
   toolkit.sample_seq toolkit.relational_rules.
 From Shrincs Require Import spec games schemes.
 From Shrincs.internal.ssprove.fxmss Require Import params games instance
-  bridge.model bridge.adapter bound.canonical prf.inputs prf.schedule.
+  bridge.model bridge.adapter bound.canonical prf.inputs prf.schedule prf.sampling.
 From Shrincs.internal.ssprove.slh Require Import params model.xmss bridge.table.
 From Shrincs.internal.ssprove.shrincs Require Import prf.inputs prf.schedule
   prf.sampling prf.substitution prf.model prf.message prf.experiment.
@@ -112,6 +112,78 @@ eapply valid_bind.
 - move=> xs; exact: valid_ret.
 Qed.
 #[export] Existing Instance shrincs_stateful_uniform_keys_valid.
+
+(** Flatten the internal per-leaf keys at their shared PRF inputs. *)
+Fixpoint shrincs_stateful_flat_keys pp b d (addresses : seq shrincs_fxmss_coord)
+    (keys : shrincs_fxmss_key_table) : shrincs_prf_key_table :=
+  if addresses is a :: rest then
+    unionm (shrincs_prf_table
+      [seq shrincs_fxmss_prf_input pp a b d j | j <- iota 0 wots_c_chain_count]
+      (odflt [::] (getm keys a)))
+      (shrincs_stateful_flat_keys pp b d rest keys)
+  else emptym.
+
+Lemma shrincs_stateful_flat_keys_set_absent pp b d addresses keys a xs :
+  a \notin addresses ->
+  shrincs_stateful_flat_keys pp b d addresses (setm keys a xs) =
+    shrincs_stateful_flat_keys pp b d addresses keys.
+Proof.
+elim: addresses => [|x rest ih]; first reflexivity.
+rewrite in_cons negb_or => /andP [hne hrest].
+cbn [shrincs_stateful_flat_keys].
+rewrite setmE eq_sym (negbTE hne) (ih hrest).
+reflexivity.
+Qed.
+
+Lemma shrincs_stateful_flat_keys_cons pp b d rest keys a xs :
+  a \notin rest ->
+  shrincs_stateful_flat_keys pp b d (a :: rest) (setm keys a xs) =
+    unionm (shrincs_prf_table
+      [seq shrincs_fxmss_prf_input pp a b d j | j <- iota 0 wots_c_chain_count] xs)
+      (shrincs_stateful_flat_keys pp b d rest keys).
+Proof.
+move=> ha.
+cbn [shrincs_stateful_flat_keys].
+by rewrite setmE eqxx (shrincs_stateful_flat_keys_set_absent _ _ _ _ _ _ _ ha).
+Qed.
+
+Lemma shrincs_stateful_sample_flat pp b d addresses :
+  uniq addresses ->
+  shrincs_prf_sample_table (shrincs_fxmss_prf_queries pp b d addresses) =
+    (keys ← shrincs_fxmss_sample_keys shrincs_fxmss_sha256 addresses ;;
+     ret (shrincs_stateful_flat_keys pp b d addresses keys)).
+Proof.
+elim: addresses => [|a rest ih]; first reflexivity.
+move/andP=> [ha hu].
+rewrite shrincs_fxmss_prf_queries_cons shrincs_prf_sample_table_cat.
+have hs (P : shrincs_fxmss_params) x xs :
+    shrincs_fxmss_sample_keys P (x :: xs) =
+    (ys ← sample_seq (shrincs_fxmss_secret_dist P) wots_c_chain_count ;;
+     keys ← shrincs_fxmss_sample_keys P xs ;; ret (setm keys x ys)) by reflexivity.
+rewrite hs.
+have ht ms : shrincs_prf_sample_table ms =
+    (ys ← sample_seq (kh_dN shrincs_khf_prf) (size ms) ;;
+     ret (shrincs_prf_table ms ys)) by reflexivity.
+rewrite (ht [seq shrincs_fxmss_prf_input pp a b d j | j <- iota 0 wots_c_chain_count])
+  size_map size_iota.
+have hd : kh_dN shrincs_khf_prf =
+    shrincs_fxmss_secret_dist shrincs_fxmss_sha256 by reflexivity.
+rewrite hd (ih hu).
+(* Abstract the common leaf draw before reassociating binds; unfolding the
+   concrete byte sampler here needlessly expands all 32 chain starts. *)
+set draw := sample_seq (shrincs_fxmss_secret_dist shrincs_fxmss_sha256)
+  wots_c_chain_count.
+clearbody draw.
+rewrite !bind_assoc.
+apply: bind_cong; first reflexivity.
+apply: functional_extensionality => xs.
+cbn [bind].
+rewrite !bind_assoc.
+apply: bind_cong; first reflexivity.
+apply: functional_extensionality => keys.
+cbn [bind].
+by rewrite shrincs_stateful_flat_keys_cons.
+Qed.
 
 (** The routed suffix observes the public seed, stateful root and shape,
     but never the setup partner stored between those fields. *)
