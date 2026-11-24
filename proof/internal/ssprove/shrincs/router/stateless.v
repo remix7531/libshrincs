@@ -500,3 +500,119 @@ Proof.
 apply: shrincs_stateless_reindex_congr => addr ha.
 by rewrite unionmE shrincs_stateless_sf_table_sl_absent.
 Qed.
+
+Definition shrincs_stateless_randomizers_rel
+    (shared sf sl : chMap (kh_M shrincs_khf_prf_msg) (bytes 16)) : Prop :=
+  forall input, getm shared input =
+    if input.1 then getm sf input else getm sl input.
+
+Lemma shrincs_stateless_randomizers_empty :
+  shrincs_stateless_randomizers_rel emptym emptym emptym.
+Proof.
+move=> [path payload].
+rewrite !emptymE.
+by case: path.
+Qed.
+
+Lemma shrincs_stateless_randomizers_set_sf shared sf sl payload key :
+  shrincs_stateless_randomizers_rel shared sf sl ->
+  shrincs_stateless_randomizers_rel (setm shared (true,payload) key)
+    (setm sf (true,payload) key) sl.
+Proof.
+move=> h [path input].
+case: path; by rewrite !setmE /= h.
+Qed.
+
+Lemma shrincs_stateless_randomizers_set_sl shared sf sl payload key :
+  shrincs_stateless_randomizers_rel shared sf sl ->
+  shrincs_stateless_randomizers_rel (setm shared (false,payload) key)
+    sf (setm sl (false,payload) key).
+Proof.
+move=> h [path input].
+case: path; by rewrite !setmE /= h.
+Qed.
+
+Definition shrincs_stateless_state_rel
+    (full local : option shrincs_prf_state)
+    (component : option (shrincs_slh_secret_table × slh_public_key)) : Prop :=
+  match full, local, component with
+  | None, None, None => True
+  | Some s0, Some s1, Some (keys,pk) =>
+      [/\ s0.2.2 = s1.2.2,
+          pk = (slice s0.2.2.1 0 16, slice s0.2.2.1 16 16),
+          keys = shrincs_prf_stateless_keys (slice s0.2.2.1 0 16) s0.1 &
+          shrincs_prf_stateful_keys (slice s0.2.2.1 0 16)
+            s0.2.2.2.1.1 (uint U8 s0.2.2.2.1.2) s0.1 =
+          shrincs_prf_stateful_keys (slice s0.2.2.1 0 16)
+            s0.2.2.2.1.1 (uint U8 s0.2.2.2.1.2) s1.1]
+  | _, _, _ => False
+  end.
+
+Definition shrincs_stateless_log_rel (st : option shrincs_prf_state)
+    (full : seq shrincs_message) (forwarded : seq slh_message) : Prop :=
+  match st with
+  | None => full = [::] /\ forwarded = [::]
+  | Some s => {subset forwarded <=
+      [seq shrincs_fxmss_rom_embed_message (slice s.2.2.1 32 16) cm | cm <- full]}
+  end.
+
+Definition shrincs_stateless_private : Locations :=
+  [fmap shrincs_prf_st_loc; shrincs_prf_randomizers_loc;
+    slh_state_loc; slh_randomizers_loc; slh_log_loc; slh_count_loc; slh_done_loc].
+
+Definition shrincs_stateless_core_inv q_s slack : precond :=
+  heap_ignore shrincs_stateless_private ⋊
+  rel_app [:: (lhs, shrincs_prf_st_loc); (rhs, shrincs_prf_st_loc);
+    (rhs, slh_state_loc)] shrincs_stateless_state_rel ⋊
+  rel_app [:: (lhs, shrincs_prf_randomizers_loc);
+    (rhs, shrincs_prf_randomizers_loc); (rhs, slh_randomizers_loc)]
+    shrincs_stateless_randomizers_rel ⋊
+  rel_app [:: (lhs, shrincs_prf_st_loc); (lhs, shrincs_prf_log_loc);
+    (rhs, slh_log_loc)] shrincs_stateless_log_rel ⋊
+  rel_app [:: (lhs, path_rom.ps_scnt_loc); (rhs, slh_count_loc)]
+    (fun full component => component + slack <= full /\ full <= q_s).
+
+Definition shrincs_stateless_inv q_s slack : precond :=
+  shrincs_stateless_core_inv q_s slack ⋊
+  rel_app [:: (lhs, path_rom.ps_done_loc); (rhs, slh_done_loc)] eq.
+
+Lemma shrincs_stateless_inv_invariant q_s :
+  Invariant shrincs_prf_locations (unionm shrincs_prf_locations slh_locations)
+    (shrincs_stateless_inv q_s 0).
+Proof.
+rewrite /shrincs_stateless_inv /shrincs_stateless_core_inv.
+ssprove_invariant.
+- by rewrite /rel_empty /shrincs_stateless_state_rel.
+- exact: shrincs_stateless_randomizers_empty.
+- by split.
+- split; [reflexivity | exact: leq0n].
+- reflexivity.
+Qed.
+
+Lemma shrincs_stateless_core_inv_put q_s slack (l : Location) (v : l) :
+  l.1 \notin [:: shrincs_prf_st_loc.1; shrincs_prf_randomizers_loc.1;
+    slh_state_loc.1; slh_randomizers_loc.1; shrincs_prf_log_loc.1;
+    slh_log_loc.1; path_rom.ps_scnt_loc.1; slh_count_loc.1] ->
+  put_pre_cond l v (shrincs_stateless_core_inv q_s slack).
+Proof.
+rewrite !in_cons !negb_or andbT =>
+  /andP [hst /andP [hr /andP [hss /andP [hsr /andP [hl /andP [hsl /andP [hc hsc]]]]]]].
+rewrite /shrincs_stateless_core_inv.
+repeat apply: put_pre_cond_conj.
+- exact: put_pre_cond_heap_ignore.
+- apply: put_pre_cond_rel_app.
+  by rewrite /= !in_cons !negb_or !andbT hst hss.
+- apply: put_pre_cond_rel_app.
+  by rewrite /= !in_cons !negb_or !andbT hr hsr.
+- apply: put_pre_cond_rel_app.
+  by rewrite /= !in_cons !negb_or !andbT hst hl hsl.
+- change (put_pre_cond l v
+    (rel_app [:: (lhs,path_rom.ps_scnt_loc); (rhs,slh_count_loc)]
+      (fun full component => component + slack <= full))).
+  apply: put_pre_cond_rel_app.
+  by rewrite /= !in_cons !negb_or !andbT hc hsc.
+- change (put_pre_cond l v
+    (rel_app [:: (lhs,path_rom.ps_scnt_loc)] (fun full => full <= q_s))).
+  apply: put_pre_cond_rel_app.
+  by rewrite /= !in_cons !negb_or !andbT hc.
+Qed.
