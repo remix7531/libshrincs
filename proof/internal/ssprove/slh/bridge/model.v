@@ -5,8 +5,9 @@
 
 (** * Shrincs.internal.ssprove.slh.bridge.model
 
-    The typed complete trees at SHA agree with the literal recursive
-    evaluators on coordinates whose descendants fit the address words. *)
+    The typed SHA model agrees with the literal tree evaluators, FORS
+    compression. Digest bounds justify the natural-to-word coordinates
+    used by the hypertree and full-verification bridges. *)
 
 From mathcomp Require Import boot algebra word_ssrZ word.
 From SSProve.Crypt Require Import jasmin_word jasmin_wsize.
@@ -14,7 +15,7 @@ From Stdlib Require Import BinInt PeanoNat Bool Lia.
 From Shrincs Require Import spec schemes.
 From Shrincs.internal.ssprove Require Import shape.
 From Shrincs.internal.ssprove.slh Require Import params instance model.address model.wots
-  model.merkle model.xmss model.fors model.signature bridge.nodes bridge.xmss bridge.fors bridge.digest.
+  model.merkle model.xmss model.fors model.hypertree model.signature bridge.nodes bridge.xmss bridge.fors bridge.digest.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
@@ -345,10 +346,11 @@ have he (j : 'I_10) : tval (shrincs_slh_encode_fors_component (tnth sig j)) =
 { rewrite /sig /shrincs_slh_fors_sign tnth_mktuple shrincs_slh_sha256_fors_index_eq.
   apply: shrincs_slh_sha256_fors_component_eq.
   exact: shrincs_slh_spec_fors_index_range (ltn_ord j). }
+clearbody sig.
 have hrows : [seq tval (shrincs_slh_encode_fors_component c) | c <- sig] =
   [seq shrincs_slh_spec_fors_component sk pp (uint U8 a.1.1) (uint U64 a.1.2) (uint U32 a.2) (shrincs_slh_spec_fors_index message j) | j <- iota 0 10].
 { apply: (@eq_from_nth _ [::]).
-  - by rewrite !size_map size_tuple -enumT size_enum_ord.
+  - by rewrite !size_map size_tuple size_iota.
   - move=> j; rewrite size_map size_tuple => hj.
     rewrite (nth_map (zeros 16, [tuple of nseq 13 (zeros 16)])) ?size_tuple //.
     rewrite (nth_map 0) ?size_iota // nth_iota // add0n.
@@ -445,4 +447,145 @@ Lemma shrincs_slh_foldl_cat_map (T U : Type) (f : U -> seq T) xs acc :
   foldl (fun a i => a ++ f i) acc xs = acc ++ flatten [seq f i | i <- xs].
 Proof.
 by elim: xs acc => [|i xs ih] acc /=; rewrite ?cats0 // ih catA.
+Qed.
+
+Lemma shrincs_slh_flatten_map_tuple m n (f : nat -> Bytes n) :
+  flatten [seq tval row | row <- [tuple of [seq f i | i <- iota 0 m]]] =
+  flatten [seq tval (f i) | i <- iota 0 m].
+Proof.
+exact (f_equal (@flatten UInt8)
+  (esym (@map_comp nat (Bytes n) (seq UInt8) (fun row => tval row) f (iota 0 m)))).
+Qed.
+
+Lemma shrincs_slh_sha256_fors_recover_eq pp a message
+    (sig : shrincs_slh_byte_fors_signature) :
+  shrincs_slh_fors_recover shrincs_slh_sha256 pp a
+    (shrincs_slh_sha256_fors_indices message) sig =
+  fors_pubkey_from_sig (shrincs_slh_encode_fors sig) message pp
+    (uint U8 a.1.1) (uint U64 a.1.2) (uint U32 a.2).
+Proof.
+rewrite /shrincs_slh_fors_recover.
+set roots := [tuple _ | _ < _].
+pose g := shrincs_slh_spec_fors_root (shrincs_slh_encode_fors sig) message pp a.
+have he (i : 'I_10) : tnth roots i = g i.
+{ rewrite /roots tnth_mktuple.
+  exact: shrincs_slh_sha256_fors_root_eq. }
+have hr : roots = [tuple of [seq g i | i <- iota 0 10]].
+{ apply: eq_from_tnth => i.
+  rewrite he.
+  by rewrite (shrincs_slh_tnth_map_iota _ (zeros 16)). }
+clearbody roots.
+change (T_k pp (ForsRoots (uint U8 a.1.1) (uint U64 a.1.2) (uint U32 a.2))
+  (slice (flatten [seq tval node | node <- roots]) 0 160) =
+  fors_pubkey_from_sig (shrincs_slh_encode_fors sig) message pp
+    (uint U8 a.1.1) (uint U64 a.1.2) (uint U32 a.2)).
+rewrite /fors_pubkey_from_sig.
+apply (f_equal (fun bytes : seq UInt8 => T_k pp
+  (ForsRoots (uint U8 a.1.1) (uint U64 a.1.2) (uint U32 a.2)) (slice bytes 0 160))).
+set f := (fun (acc : seq UInt8) (i : nat) => acc ++ _).
+have hf acc i : f acc i = acc ++ g i.
+{ rewrite /f /g /shrincs_slh_spec_fors_root /shrincs_slh_spec_fors_index.
+  reflexivity. }
+clearbody f g.
+have hfold := shrincs_slh_foldl_eq (p:=predT) (f:=f)
+  (g:=fun acc i => acc ++ g i) (xs:=iota 0 10) [::] (fun acc i _ => hf acc i).
+have hp : all predT (iota 0 10) by rewrite all_predT.
+rewrite (hfold hp) shrincs_slh_foldl_cat_map cat0s hr.
+exact: shrincs_slh_flatten_map_tuple.
+Qed.
+
+Lemma shrincs_slh_sha256_tree_shift i :
+  (0 <= Z.of_nat i < 2^64)%Z ->
+  wrepr U64 (wunsigned (uint U64 i) / 512) = uint U64 (i %/ 512) /\
+  wrepr U32 (wunsigned (uint U64 i) mod 512) = uint U32 (i %% 512).
+Proof.
+move=> hi.
+have hi' : (0 <= Z.of_nat i < wbase U64)%Z := hi.
+rewrite /uint (wunsigned_repr_small hi').
+by rewrite (divnZE i (b:=512) isT) (modnZE i (b:=512) isT).
+Qed.
+
+Lemma shrincs_slh_sha256_layer_leaf_range index :
+  (0 <= Z.of_nat (index %% 512) < 2^32)%Z.
+Proof.
+have h := ltn_pmod index (isT : 0 < 512).
+have hz := Znat.Nat2Z.is_nonneg (index %% 512).
+have hlt : (Z.of_nat (index %% 512) < Z.of_nat 512)%Z.
+{ apply Znat.Nat2Z.inj_lt. exact: (elimT ltP h). }
+lia.
+Qed.
+
+Lemma shrincs_slh_sha256_layer_tree_range index :
+  (0 <= Z.of_nat (index %/ 512) < 2^64)%Z ->
+  (0 <= Z.of_nat (index %/ 512 %/ 512) < 2^64)%Z.
+Proof.
+move=> hi.
+rewrite (divnZE (index %/ 512) (b:=512) isT).
+split.
+- apply Z.div_pos; lia.
+- apply Z.div_lt_upper_bound; lia.
+Qed.
+
+Definition shrincs_slh_digest_index (tree : UInt64) (leaf : UInt32) :=
+  (Z.to_nat (wunsigned tree) * 512 + Z.to_nat (wunsigned leaf))%nat.
+
+Lemma shrincs_slh_digest_index_parts tree leaf :
+  (0 <= wunsigned leaf < 512)%Z ->
+  shrincs_slh_digest_index tree leaf %/ 512 = Z.to_nat (wunsigned tree) /\
+  shrincs_slh_digest_index tree leaf %% 512 = Z.to_nat (wunsigned leaf).
+Proof.
+move=> hl.
+have hleaf : Z.to_nat (wunsigned leaf) < 512.
+{ apply/ltP.
+  change (Z.to_nat (wunsigned leaf) < Z.to_nat 512)%coq_nat.
+  apply (proj1 (Znat.Z2Nat.inj_lt (wunsigned leaf) 512 hl.1 ltac:(lia))).
+  exact hl.2. }
+by rewrite /shrincs_slh_digest_index divnMDl // divn_small // addn0 modnMDl modn_small.
+Qed.
+
+Lemma shrincs_slh_digest_index_coordinates tree leaf :
+  (0 <= wunsigned leaf < 512)%Z ->
+  uint U64 (shrincs_slh_digest_index tree leaf %/ 512) = tree /\
+  uint U32 (shrincs_slh_digest_index tree leaf %% 512) = leaf /\
+  (0 <= Z.of_nat (shrincs_slh_digest_index tree leaf %/ 512) < 2^64)%Z.
+Proof.
+move=> hl.
+have [htree hleaf] := shrincs_slh_digest_index_parts tree hl.
+have ht := wunsigned_range tree.
+rewrite htree hleaf /uint !Znat.Z2Nat.id ?wrepr_unsigned //.
+- exact ht.1.
+- exact hl.1.
+Qed.
+
+Lemma shrincs_slh_digest_index_range tree leaf :
+  (0 <= wunsigned tree < 2^36)%Z ->
+  (0 <= wunsigned leaf < 2^9)%Z ->
+  (0 <= Z.of_nat (shrincs_slh_digest_index tree leaf) < 2^45)%Z.
+Proof.
+move=> ht hl.
+rewrite /shrincs_slh_digest_index addnE mulnE
+  Znat.Nat2Z.inj_add Znat.Nat2Z.inj_mul !Znat.Z2Nat.id; lia.
+Qed.
+
+Lemma shrincs_slh_uint_unsigned ws (x : word ws) :
+  uint ws (Z.to_nat (wunsigned x)) = x.
+Proof.
+rewrite /uint Znat.Z2Nat.id ?wrepr_unsigned //.
+exact: (wunsigned_range x).1.
+Qed.
+
+Lemma shrincs_slh_spec_digest_index_range R pp root message :
+  let: (_, tree, leaf) := slh_dsa_digest_message R pp root message in
+  shrincs_slh_digest_index tree leaf < expn 2 (slh_xmss_height * slh_layer_count).
+Proof.
+have hd := shrincs_slh_spec_digest_range R pp root message.
+change (let: (_, t, l) := slh_dsa_digest_message R pp root message in
+  (0 <= wunsigned t < 2^36)%Z /\ (0 <= wunsigned l < 2^9)%Z) in hd.
+case he: (slh_dsa_digest_message R pp root message) => [[digest tree] leaf].
+rewrite he in hd.
+have hi := shrincs_slh_digest_index_range hd.1 hd.2.
+apply/ltP.
+apply Znat.Nat2Z.inj_lt.
+rewrite Z_of_nat_expn2.
+exact hi.2.
 Qed.
