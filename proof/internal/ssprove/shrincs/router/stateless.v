@@ -616,3 +616,68 @@ repeat apply: put_pre_cond_conj.
   apply: put_pre_cond_rel_app.
   by rewrite /= !in_cons !negb_or !andbT hc.
 Qed.
+
+Lemma shrincs_stateless_state_gen pp b d sf_addresses sl_addresses sf_keys sl_keys
+    (sl_root sf_root : bytes 16) :
+  let sf := shrincs_prf_table
+    (shrincs_fxmss_prf_queries pp b (uint U8 d) sf_addresses) sf_keys in
+  let sl := shrincs_prf_table
+    [seq shrincs_slh_prf_address_input pp a | a <- sl_addresses] sl_keys in
+  let pk : bytes 48 := [tuple of pp ++ sl_root ++ sf_root] in
+  shrincs_stateless_state_rel
+    (Some (unionm sf sl, (zeros 16, (pk, ((b,d),0)))))
+    (Some (sf, (zeros 16, (pk, ((b,d),0)))))
+    (Some (shrincs_prf_stateless_keys pp sl, (pp,sl_root))).
+Proof.
+have [hpp hsl hsf] := shrincs_fxmss_rom_public_key_slices pp sl_root sf_root.
+cbv beta iota zeta delta [shrincs_stateless_state_rel fst snd].
+rewrite hpp hsl.
+split.
+- reflexivity.
+- reflexivity.
+- exact (esym (@shrincs_stateless_reindex_union pp pp b (uint U8 d)
+    sf_addresses sf_keys
+    (shrincs_prf_table [seq shrincs_slh_prf_address_input pp a | a <- sl_addresses] sl_keys)
+    shrincs_slh_secret_schedule)).
+- exact (@shrincs_stateless_stateful_keys_union pp pp b (uint U8 d)
+    (shrincs_prf_table (shrincs_fxmss_prf_queries pp b (uint U8 d) sf_addresses) sf_keys)
+    sl_addresses sl_keys).
+Qed.
+
+Lemma shrincs_stateless_inv_gen q_s slack s0 s1 full local component :
+  shrincs_stateless_inv q_s slack (s0,s1) ->
+  get_heap s0 shrincs_prf_st_loc = None ->
+  shrincs_stateless_state_rel (Some full) (Some local) (Some component) ->
+  shrincs_stateless_inv q_s slack
+    (set_heap s0 shrincs_prf_st_loc (Some full),
+     set_heap (set_heap s1 slh_state_loc (Some component))
+       shrincs_prf_st_loc (Some local)).
+Proof.
+move=> [[[[[hi hs] hr] hl] hc] hd] hnone hnew.
+cbv beta iota delta [rel_app get_side fst snd] in hr, hl, hc, hd.
+rewrite hnone /shrincs_stateless_log_rel in hl.
+case: hl => hlog hforwarded.
+have hi' : heap_ignore shrincs_stateless_private
+  (set_heap s0 shrincs_prf_st_loc (Some full),
+   set_heap (set_heap s1 slh_state_loc (Some component))
+     shrincs_prf_st_loc (Some local)).
+{
+  apply: heap_ignore_set_l;
+    first by rewrite /shrincs_stateless_private !domm_set !in_fset1U /=.
+  apply: heap_ignore_set_r;
+    first by rewrite /shrincs_stateless_private !domm_set !in_fset1U /=.
+  apply: heap_ignore_set_r;
+    first by rewrite /shrincs_stateless_private !domm_set !in_fset1U /=.
+  exact hi.
+}
+cbv beta iota delta [shrincs_stateless_inv shrincs_stateless_core_inv
+  rel_app get_side fst snd inv_conj].
+repeat first [rewrite get_set_heap_eq | rewrite get_set_heap_neq; first reflexivity].
+have hl' : shrincs_stateless_log_rel (Some full)
+  (get_heap s0 shrincs_prf_log_loc) (get_heap s1 slh_log_loc).
+{
+  rewrite hlog hforwarded /shrincs_stateless_log_rel.
+  by move=> cm; rewrite in_nil.
+}
+exact (conj (conj (conj (conj (conj hi' hnew) hr) hl') hc) hd).
+Qed.
