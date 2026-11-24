@@ -1976,3 +1976,264 @@ rewrite hs.
 case: (get_heap s1 shrincs_stateful_st_loc) => [[sl pk]|];
   case: (get_heap s1 shrincs_fxmss_st_loc) => [[[[pp partner] root] sp]|] //.
 Qed.
+
+Lemma shrincs_stateful_sim_live_gen s0 s1
+    (pp sl_root sf_root : bytes 16) sp keys sl msgkey ks kp :
+  get_heap s0 shrincs_prf_st_loc = None ->
+  shrincs_fxmss_structure_legal sp.1 sp.2 ->
+  known_message_keys_total (shrincs_fxmss_schedule sp) keys ->
+  shrincs_stateful_sim_live (s0,s1) ->
+  shrincs_stateful_sim_live
+    (set_heap s0 shrincs_prf_st_loc
+      (Some (unionm (shrincs_stateful_flat_keys pp sp.1 (uint U8 sp.2)
+        (shrincs_fxmss_schedule sp) keys) sl,
+        (msgkey, ([tuple of pp ++ sl_root ++ sf_root], (sp,0))))),
+     shrincs_stateful_sim_gen_heap s1 pp sl_root sf_root sp ks kp keys sl).
+Proof.
+move=> hst hlegal htotal.
+rewrite /shrincs_stateful_sim_live /inv_conj.
+move=> [[[[[[hkeys hlogs] hsc] hhc] hf] hrom] hc].
+have [hrst [hist hn]] := shrincs_stateful_sim_keys_empty s0 s1 hst hkeys.
+split; last first.
+{ move: hc.
+  rewrite /shrincs_stateful_sim_randomizers /shrincs_stateful_sim_gen_heap
+    /rel_app /get_side.
+  cbn [fst snd].
+  repeat match goal with
+| |- context[get_heap (set_heap ?h ?l ?v) ?l'] =>
+  first [rewrite (get_set_heap_eq h l v) |
+    rewrite (get_set_heap_neq h l v l' ltac:(reflexivity))]
+end.
+  rewrite hist /shrincs_stateful_sim_caches.
+  cbn [fst snd].
+  move=> [hshared [hsf hsl]].
+  rewrite hshared hsf hsl.
+  exact: shrincs_stateful_randomizers_empty. }
+split; last first.
+{ move: hrom.
+  rewrite /shrincs_stateful_sim_rom /shrincs_stateful_sim_gen_heap
+    /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq. }
+split; last first.
+{ move: hf.
+  rewrite /shrincs_stateful_sim_flags /shrincs_stateful_sim_gen_heap
+    /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq. }
+split; last first.
+{ move: hhc.
+  rewrite /shrincs_stateful_sim_hash_count /shrincs_stateful_sim_gen_heap
+    /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq. }
+split; last first.
+{ move: hsc.
+  rewrite /shrincs_stateful_sim_sign_count /shrincs_stateful_sim_gen_heap
+    /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq. }
+split; first exact: shrincs_stateful_sim_keys_gen hlegal htotal hn.
+move: hlogs.
+rewrite /shrincs_stateful_sim_logs /shrincs_stateful_sim_gen_heap
+  /rel_app /get_side.
+cbn [fst snd].
+repeat match goal with
+| |- context[get_heap (set_heap ?h ?l ?v) ?l'] =>
+  first [rewrite (get_set_heap_eq h l v) |
+    rewrite (get_set_heap_neq h l v l' ltac:(reflexivity))]
+end.
+move=> [he [hs hcold]].
+have hnil := hcold hrst.
+rewrite hnil in he hs *.
+split; first exact he.
+split; first exact hs.
+by discriminate.
+Qed.
+
+Lemma shrincs_stateful_sim_heap_gen s0 s1
+    (pp sl_root sf_root : bytes 16) sp keys sl msgkey ks kp :
+  get_heap s0 shrincs_prf_st_loc = None ->
+  shrincs_fxmss_structure_legal sp.1 sp.2 ->
+  known_message_keys_total (shrincs_fxmss_schedule sp) keys ->
+  heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+    shrincs_stateful_sim_live (s0,s1) ->
+  heap_ignore shrincs_stateful_sim_private
+    (set_heap s0 shrincs_prf_st_loc
+      (Some (unionm (shrincs_stateful_flat_keys pp sp.1 (uint U8 sp.2)
+        (shrincs_fxmss_schedule sp) keys) sl,
+        (msgkey, ([tuple of pp ++ sl_root ++ sf_root], (sp,0))))),
+     shrincs_stateful_sim_gen_heap s1 pp sl_root sf_root sp ks kp keys sl) /\
+  shrincs_stateful_sim_live
+    (set_heap s0 shrincs_prf_st_loc
+      (Some (unionm (shrincs_stateful_flat_keys pp sp.1 (uint U8 sp.2)
+        (shrincs_fxmss_schedule sp) keys) sl,
+        (msgkey, ([tuple of pp ++ sl_root ++ sf_root], (sp,0))))),
+     shrincs_stateful_sim_gen_heap s1 pp sl_root sf_root sp ks kp keys sl).
+Proof.
+move=> hs hl hk [hi hv]; split.
+- exact: shrincs_stateful_sim_gen_heap_ignore hi.
+- exact: shrincs_stateful_sim_live_gen hs hl hk hv.
+Qed.
+
+Lemma shrincs_stateful_gen_couple q_s q_h sp :
+  ⊢ ⦃ fun '(s0,s1) => heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+      shrincs_stateful_sim_live (s0,s1) ⦄
+    shrincs_prf_gen_body shrincs_prf_uniform_keys (ret (zeros 16)) sp ≈
+    code_link (shrincs_stateful_gen_body sp)
+      (G_forge_randomized shrincs_fxmss_sha256
+        (shrincs_fxmss_resources_of q_s q_h) true)
+  ⦃ fun '(v0,s0) '(v1,s1) => v0 = v1 /\
+      (heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+       shrincs_stateful_sim_live (s0,s1)) ⦄.
+Proof.
+rewrite /shrincs_prf_gen_body /shrincs_stateful_gen_body.
+case hv: (shrincs_setup_valid sp).
+2: { cbn [assertD code_link].
+exact: r_fail.
+} cbn [assertD code_link].
+eapply r_get_remember_lhs with
+  (pre := fun '(s0,s1) => heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+    shrincs_stateful_sim_live (s0,s1)) => full.
+eapply r_get_remember_rhs => routed.
+eapply (r_fact (isSome full = isSome routed)).
+{ move=> s0 s1 [[[hi hl] hf] hr].
+have hk := proj1 (proj1 (proj1 (proj1 (proj1 (proj1 hl))))).
+rewrite /shrincs_stateful_sim_keys /rel_app /get_side in hk.
+cbn [fst snd] in hk.
+rewrite /rem_inv /get_side /= in hf hr.
+rewrite hf hr in hk.
+exact: (proj1 (shrincs_stateful_sim_state_flags _ _ _ _ _ _ _ hk)).
+} move=> hsome.
+case: full hsome => [full|]; case: routed => [routed|] => hsome.
+- cbn [isSome negb assertD code_link].
+exact: r_fail.
+- discriminate.
+- discriminate.
+- cbn [isSome negb assertD code_link].
+eapply r_get_remember_lhs => done.
+eapply r_get_remember_rhs => rdone.
+eapply (r_fact (done = false /\ rdone = false)).
+{ move=> s0 s1 [[[[[hi hl] hf] hr] hd] hrd].
+have hflags := proj2 (proj1 (proj1 hl)).
+rewrite /shrincs_stateful_sim_flags /rel_app /get_side in hflags.
+cbn [fst snd] in hflags.
+rewrite /rem_inv /get_side /= in hd hrd.
+rewrite hd hrd in hflags.
+exact (conj (proj1 hflags) (proj1 (proj2 hflags))).
+} move=> [-> ->].
+cbn [negb assertD code_link].
+fold @code_link.
+cbn [code_link].
+rewrite code_link_bind.
+cbn [code_link].
+rewrite bind_assoc.
+cbn beta.
+lazymatch goal with
+| |- ⊢ ⦃ _ ⦄ _ ≈ bind _ ?k ⦃ _ ⦄ =>
+  remember k as slcont eqn:hslcont
+end.
+have hgen :
+  resolve (G_forge_randomized shrincs_fxmss_sha256
+    (shrincs_fxmss_resources_of q_s q_h) true)
+    (mkopsig shrincs_fxmss_op_gen shrincs_fxmss_setup (bytes 48))
+    (sp, zeros 16) =
+  (sto ← get shrincs_fxmss_st_loc ;;
+   #assert ~~ isSome sto ;;
+   idone ← get shrincs_fxmss_done_loc ;;
+   #assert ~~ idone ;;
+   #assert shrincs_fxmss_structure_legal sp.1 sp.2 ;;
+   pp ← dBytes 16 ;;
+   ks ← dBytes 16 ;;
+   kp ← dBytes 16 ;;
+   keys ← shrincs_fxmss_sample_keys shrincs_fxmss_sha256 (shrincs_fxmss_schedule sp) ;;
+   let ro := shrincs_fxmss_node shrincs_fxmss_sha256
+     (fun a => odflt [::] (getm keys a)) (uint U64 0) (uint U8 255)
+     pp sp.1 (uint U8 sp.2) in
+   #assert isSome ro ;;
+   let root := odflt (zeros 16) ro in
+   #put shrincs_fxmss_st_loc := Some ((pp, zeros 16, root), sp) ;;
+   #put shrincs_fxmss_ks_loc := Some ks ;;
+   #put shrincs_fxmss_kp_loc := Some kp ;;
+   #put shrincs_fxmss_keys_loc := keys ;;
+   #put shrincs_fxmss_sd_loc := emptym ;;
+   ret [tuple of pp ++ zeros 16 ++ root]).
+{ by rewrite /G_forge_randomized /G_forge /resolve /= coerce_kleisliE.
+} rewrite hgen.
+eapply (r_get_bind_rhs shrincs_fxmss_st_loc None).
+{ move=> s0 s1 [[[[[hi hl] hf] hr] hd] hrd].
+have hk := proj1 (proj1 (proj1 (proj1 (proj1 (proj1 hl))))).
+have hs : get_heap s0 shrincs_prf_st_loc = None := hf.
+exact: (proj1 (proj2 (shrincs_stateful_sim_keys_empty s0 s1 hs hk))).
+} cbn [isSome negb assertD].
+eapply (r_get_bind_rhs shrincs_fxmss_done_loc false).
+{ move=> s0 s1 [[[[[hi hl] hf] hr] hd] hrd].
+have hflags := proj2 (proj1 (proj1 hl)).
+rewrite /shrincs_stateful_sim_flags /rel_app /get_side in hflags.
+cbn [fst snd] in hflags.
+exact: (proj2 (proj2 hflags)).
+} cbn [negb assertD].
+have hlegal : shrincs_fxmss_structure_legal sp.1 sp.2.
+{ exact hv.
+} rewrite hlegal.
+cbn [assertD].
+rewrite bind_assoc.
+eapply (r_scheme_bind (dBytes 16)); first exact: prog_valid.
+move=> pp.
+rewrite bind_assoc.
+eapply shrincs_stateful_sample_bytes_rhs.
+move=> ks.
+rewrite bind_assoc.
+eapply shrincs_stateful_sample_bytes_rhs.
+move=> kp.
+rewrite shrincs_stateful_uniform_keys_reindex bind_assoc.
+rewrite bind_assoc.
+eapply shrincs_stateful_sample_keys_couple => keys hkeys.
+remember (shrincs_stateful_uniform_keys pp) as sl_draw eqn:hdraw.
+have vdraw : ValidCode emptym [interface] sl_draw.
+{ rewrite hdraw.
+exact: shrincs_stateful_uniform_keys_valid.
+} rewrite bind_assoc.
+cbn [bind].
+destruct sp as [b d].
+cbn [fst snd].
+have hpk sl := shrincs_stateful_public_key_union pp b d keys sl hlegal hkeys.
+setoid_rewrite hpk.
+case hroot: (shrincs_fxmss_node shrincs_fxmss_sha256
+  (fun a => odflt [::] (getm keys a)) (uint U64 0) (uint U8 255)
+  pp b (uint U8 d)) => [sf_root|].
+- cbn [omap isSome assertD odflt bind].
+do 5 apply: r_put_rhs.
+rewrite hslcont.
+cbn [bind].
+cbn [omap odflt oapp].
+have hpp : slice [tuple of pp ++ zeros 16 ++ sf_root] 0 16 = pp.
+{ change (slice (pp ++ zeros 16 ++ sf_root) 0 16 = pp).
+exact: slice_cat_head.
+} have hsf : slice [tuple of pp ++ zeros 16 ++ sf_root] 32 16 = sf_root.
+{ change (slice (pp ++ zeros 16 ++ sf_root) (16 + (16 + 0)) 16 = sf_root).
+by rewrite !slice_cat_tail slice_all.
+} rewrite hpp hsf -hdraw code_link_bind.
+rewrite (code_link_scheme _ _ _ _ vdraw).
+cbn [code_link].
+eapply (r_scheme_bind sl_draw); first exact vdraw.
+move=> sl.
+cbn [code_link].
+apply: r_put_lhs.
+apply: r_put_rhs.
+apply: r_ret.
+move=> s0 s1
+  [s1a [[s0a [[s1b [[s1c [[s1d [[s1e [[s1f [hpre he1]] he2]] he3]] he4]] he5]] he0]] he6]].
+subst s0 s1 s1a s1b s1c s1d s1e.
+case: hpre => [[[[hinv hf] hr] hd] hrd].
+split; first reflexivity.
+exact (@shrincs_stateful_sim_heap_gen s0a s1f pp
+  (shrincs_slh_xmss_node shrincs_slh_table pp (shrincs_prf_stateless_keys pp sl)
+    (4,0,0) slh_xmss_height 0)
+  sf_root (b,d) keys sl (zeros 16) ks kp hf hlegal hkeys hinv).
+- cbn [omap oapp isSome assertD bind].
+eapply r_transR.
++ exact: r_fail_bind_rhs.
++ eapply rsymmetry.
+exact: r_fail_scheme_rhs vdraw.
+Qed.
