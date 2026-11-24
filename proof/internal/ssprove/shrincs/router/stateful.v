@@ -104,6 +104,84 @@ Qed.
 Definition shrincs_stateful_uniform_keys pp :=
   shrincs_prf_sample_table (shrincs_stateful_stateless_schedule pp).
 
+Lemma shrincs_stateful_log_subset_cons partner log forwarded cm :
+  {subset forwarded <= [seq shrincs_fxmss_rom_embed_message partner m | m <- log]} ->
+  {subset (shrincs_fxmss_rom_embed_message partner cm :: forwarded) <=
+    [seq shrincs_fxmss_rom_embed_message partner m | m <- cm :: log]}.
+Proof.
+move=> hs m.
+rewrite /= !in_cons => /orP [he|hm].
+- by rewrite he.
+- by rewrite (hs _ hm) orbT.
+Qed.
+
+Lemma shrincs_stateful_log_subset_local partner log
+    (forwarded : seq shrincs_fxmss_message) cm :
+  {subset forwarded <= [seq shrincs_fxmss_rom_embed_message partner m | m <- log]} ->
+  {subset forwarded <=
+    [seq shrincs_fxmss_rom_embed_message partner m | m <- cm :: log]}.
+Proof.
+move=> hs m hm.
+by rewrite /= in_cons (hs _ hm) orbT.
+Qed.
+
+(** The combined random function restricts to the internal stateful cache
+    and the router's stateless cache, with the public seed fixed by GEN. *)
+Definition shrincs_stateful_randomizers_rel pp
+    (shared : chMap (kh_M shrincs_khf_prf_msg) (bytes 16))
+    (sf : chMap (shrincs_fxmss_coord × shrincs_fxmss_bytes) (bytes 16))
+    (sl : chMap (kh_M shrincs_khf_prf_msg) (bytes 16)) : Prop :=
+  (forall a m, getm shared (shrincs_fxmss_prf_msg_input pp a m) = getm sf (a,m)) /\
+  (forall r m, getm shared (shrincs_slh_prf_msg_input r m) =
+    getm sl (shrincs_slh_prf_msg_input r m)).
+
+Lemma shrincs_stateful_randomizers_empty pp :
+  shrincs_stateful_randomizers_rel pp emptym emptym emptym.
+Proof. by split=> *; rewrite !emptymE. Qed.
+
+Lemma shrincs_stateful_randomizers_set_sf pp shared sf sl a m r :
+  shrincs_stateful_randomizers_rel pp shared sf sl ->
+  shrincs_stateful_randomizers_rel pp
+    (setm shared (shrincs_fxmss_prf_msg_input pp a m) r)
+    (setm sf (a,m) r) sl.
+Proof.
+move=> [hsf hsl]; split.
+- move=> a' m'.
+  have he : (shrincs_fxmss_prf_msg_input pp a' m' ==
+      shrincs_fxmss_prf_msg_input pp a m) = ((a',m') == (a,m)).
+  { apply/idP/idP=> /eqP he; apply/eqP.
+    - have hi := @shrincs_fxmss_prf_msg_input_inj pp a' m' pp a m he.
+      exact: (congr1 snd hi).
+    - by case: he => -> ->. }
+  rewrite !setmE he.
+  by case: ((a',m') == (a,m)); rewrite // hsf.
+- move=> r' m'.
+  have hn : (shrincs_slh_prf_msg_input r' m' ==
+      shrincs_fxmss_prf_msg_input pp a m) = false.
+  { apply/negbTE/negP=> /eqP he.
+    exact: (@shrincs_prf_msg_paths_disjoint pp a m r' m' (esym he)). }
+  by rewrite setmE hn hsl.
+Qed.
+
+Lemma shrincs_stateful_randomizers_set_sl pp shared sf sl opt m r :
+  shrincs_stateful_randomizers_rel pp shared sf sl ->
+  shrincs_stateful_randomizers_rel pp
+    (setm shared (shrincs_slh_prf_msg_input opt m) r) sf
+    (setm sl (shrincs_slh_prf_msg_input opt m) r).
+Proof.
+move=> [hsf hsl]; split.
+- move=> a' m'.
+  have hn : (shrincs_fxmss_prf_msg_input pp a' m' ==
+      shrincs_slh_prf_msg_input opt m) = false.
+  { apply/negbTE/negP=> /eqP he.
+    exact: (@shrincs_prf_msg_paths_disjoint pp a' m' opt m he). }
+  by rewrite setmE hn hsf.
+- move=> r' m'.
+  rewrite !setmE.
+  by case: (shrincs_slh_prf_msg_input r' m' == shrincs_slh_prf_msg_input opt m);
+    rewrite // hsl.
+Qed.
+
 Lemma shrincs_stateful_uniform_keys_valid (L : Locations) (I : Interface) pp :
   ValidCode L I (shrincs_stateful_uniform_keys pp).
 Proof.
