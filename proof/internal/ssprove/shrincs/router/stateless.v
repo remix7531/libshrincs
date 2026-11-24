@@ -366,3 +366,71 @@ elim: addresses => [|a rest ih].
   cbn [bind].
   by rewrite shrincs_stateless_reindex_cons.
 Qed.
+
+Lemma shrincs_stateless_inputs_five pp b d as_
+    t0 t1 t2 t3 t4 leaves chains fors_trees fors_leaves fors_secrets :
+  shrincs_prf_queries pp b d as_
+    [:: (uint U8 0, t0); (uint U8 1, t1); (uint U8 2, t2);
+      (uint U8 3, t3); (uint U8 4, t4)] leaves chains
+    (uint U8 0) fors_trees fors_leaves fors_secrets =
+  shrincs_fxmss_prf_queries pp b d as_ ++
+    [seq shrincs_slh_prf_address_input pp a |
+      a <- shrincs_slh_table_addresses
+        [:: (0,t0); (1,t1); (2,t2); (3,t3); (4,t4)]
+        leaves chains 0 fors_trees fors_leaves fors_secrets].
+Proof.
+rewrite /shrincs_prf_queries shrincs_slh_table_addresses_inputs.
+reflexivity.
+Qed.
+
+Lemma shrincs_stateless_inputs pp b d :
+  shrincs_prf_schedule pp b d =
+  shrincs_fxmss_prf_queries pp b (uint U8 d) (shrincs_fxmss_schedule (b, d)) ++
+    [seq shrincs_slh_prf_address_input pp a | a <- shrincs_slh_secret_schedule].
+Proof.
+exact (@shrincs_stateless_inputs_five pp b (uint U8 d)
+  (shrincs_fxmss_schedule (b,d)) (2 ^ 36) (2 ^ 27) (2 ^ 18)
+  (2 ^ 9) (2 ^ 0) (2 ^ 9) 35 (2 ^ 36) (2 ^ 9) (10 * 2 ^ 13)).
+Qed.
+
+Lemma shrincs_stateless_sample_reindex_split pp ms addresses target inputs :
+  target = addresses ->
+  inputs = ms ++ [seq shrincs_slh_prf_address_input pp a | a <- addresses] ->
+  uniq inputs ->
+  (tab ← shrincs_prf_sample_table
+    [seq shrincs_slh_prf_address_input pp a | a <- addresses] ;;
+   ret (shrincs_slh_reindex_table pp tab addresses)) =
+  slh_sample_keys target.
+Proof.
+move=> -> ->.
+rewrite cat_uniq => /and3P [_ _ hu].
+exact: shrincs_stateless_sample_reindex hu.
+Qed.
+
+Lemma shrincs_stateless_sample_schedule pp :
+  (tab ← shrincs_prf_sample_table
+    [seq shrincs_slh_prf_address_input pp a | a <- shrincs_slh_secret_schedule] ;;
+   ret (shrincs_prf_stateless_keys pp tab)) =
+  slh_sample_keys slh_secret_schedule.
+Proof.
+exact (@shrincs_stateless_sample_reindex_split pp
+  (shrincs_fxmss_prf_queries pp false (uint U8 0) (shrincs_fxmss_schedule (false,0)))
+  shrincs_slh_secret_schedule slh_secret_schedule (shrincs_prf_schedule pp false 0)
+  shrincs_stateless_schedule (shrincs_stateless_inputs pp false 0)
+  (shrincs_prf_schedule_uniq pp false 0)).
+Qed.
+
+Lemma shrincs_stateless_uniform_keys_split pp sp :
+  shrincs_prf_uniform_keys pp sp =
+  (sf ← shrincs_prf_sample_table
+    (shrincs_fxmss_prf_queries pp sp.1 (uint U8 sp.2) (shrincs_fxmss_schedule sp)) ;;
+   sl ← shrincs_prf_sample_table
+    [seq shrincs_slh_prf_address_input pp a | a <- shrincs_slh_secret_schedule] ;;
+   ret (unionm sf sl)).
+Proof.
+case: sp => b d.
+exact (eq_trans (congr1 shrincs_prf_sample_table (shrincs_stateless_inputs pp b d))
+  (@shrincs_prf_sample_table_cat
+    (shrincs_fxmss_prf_queries pp b (uint U8 d) (shrincs_fxmss_schedule (b,d)))
+    [seq shrincs_slh_prf_address_input pp a | a <- shrincs_slh_secret_schedule])).
+Qed.
