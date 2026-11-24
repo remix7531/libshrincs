@@ -1683,3 +1683,120 @@ eapply (r_fact (getm mp x = getm mi (shrincs_fxmss_rom_internal_query x))).
     rewrite -hp -hi.
     exact: shrincs_stateful_sim_heap_rom_set hinv hx.
 Qed.
+
+(** The routed HASH oracle charges all three counters together and uses
+    the same lazily sampled digest table on valid inputs. *)
+Lemma shrincs_stateful_hash_couple q_s q_h x :
+  ⊢ ⦃ fun '(s0,s1) => heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+      shrincs_stateful_sim_live (s0,s1) ⦄
+    path_rom.hash_body (shrincs_rom_scheme false) q_h x ≈
+    code_link (shrincs_stateful_hash_body q_h x)
+      (G_forge_randomized shrincs_fxmss_sha256
+        (shrincs_fxmss_resources_of q_s q_h) true)
+  ⦃ fun '(v0,s0) '(v1,s1) => v0 = v1 /\
+      (heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+       shrincs_stateful_sim_live (s0,s1)) ⦄.
+Proof.
+rewrite /shrincs_stateful_hash_body /path_rom.hash_body.
+cbn [code_link].
+eapply r_get_remember_lhs with
+  (pre := fun '(s0,s1) => heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+    shrincs_stateful_sim_live (s0,s1)) => done.
+eapply r_get_remember_rhs => rdone.
+eapply (r_fact (done = false /\ rdone = false)).
+{ move=> s0 s1 [[[hi hl] hd] hr].
+  have hf := proj2 (proj1 (proj1 hl)).
+  rewrite /shrincs_stateful_sim_flags /rel_app /get_side in hf.
+  cbn [fst snd] in hf.
+  rewrite /rem_inv /get_side /= in hd hr.
+  rewrite hd hr in hf.
+  exact (conj (proj1 hf) (proj1 (proj2 hf))). }
+move=> [-> ->].
+cbn [negb assertD code_link].
+eapply r_get_remember_lhs => count.
+eapply (r_get_rhs_known shrincs_stateful_hcnt_loc count).
+{ move=> s0 s1 [[[[hi hl] hd] hr] hc].
+  have hh := proj2 (proj1 (proj1 (proj1 hl))).
+  rewrite /shrincs_stateful_sim_hash_count /rel_app /get_side in hh.
+  cbn [fst snd] in hh.
+  rewrite /rem_inv /get_side /= in hc.
+  by rewrite -(proj1 hh) hc. }
+case hb: (count < q_h).
+- cbn [assertD code_link].
+  apply: r_put_lhs.
+  apply: r_put_rhs.
+  fold @code_link.
+  rewrite bind_ret.
+  have hresolve :
+    resolve (G_forge_randomized shrincs_fxmss_sha256
+      (shrincs_fxmss_resources_of q_s q_h) true)
+      (mkopsig shrincs_fxmss_op_hash shrincs_fxmss_hmsg_input ('option (bytes 32)))
+      (shrincs_fxmss_rom_route_query x) =
+    (idone ← get shrincs_fxmss_done_loc ;;
+     #assert ~~ idone ;;
+     hc ← get shrincs_fxmss_hcnt_loc ;;
+     #assert hc < q_h ;;
+     #put shrincs_fxmss_hcnt_loc := hc.+1 ;;
+     if BinInt.Z.leb (BinInt.Z.of_nat (size (shrincs_fxmss_rom_route_query x).2.2.2))
+         (BinInt.Z.sub (BinInt.Z.pow 2 61) 111) then
+       md ← shrincs_fxmss_lookup shrincs_fxmss_sha256
+         (shrincs_fxmss_rom_route_query x) ;; ret (Some md)
+     else ret None).
+  { by rewrite /G_forge_randomized /G_forge /resolve /= coerce_kleisliE. }
+  rewrite hresolve.
+  eapply (r_get_rhs_known shrincs_fxmss_done_loc false).
+  { move=> s0 s1 [s1' [[s0' [[[[hinv hd] hr] hc] hs0]] hs1]].
+    subst s0 s1.
+    rewrite get_set_heap_neq //.
+    have hf := proj2 (proj1 (proj1 (proj2 hinv))).
+    rewrite /shrincs_stateful_sim_flags /rel_app /get_side in hf.
+    cbn [fst snd] in hf.
+    exact: (proj2 (proj2 hf)). }
+  cbn [negb assertD].
+  eapply (r_get_rhs_known shrincs_fxmss_hcnt_loc count).
+  { move=> s0 s1 [s1' [[s0' [[[[hinv hd] hr] hc] hs0]] hs1]].
+    subst s0 s1.
+    rewrite get_set_heap_neq //.
+    have hh := proj2 (proj1 (proj1 (proj1 (proj2 hinv)))).
+    rewrite /shrincs_stateful_sim_hash_count /rel_app /get_side in hh.
+    cbn [fst snd] in hh.
+    rewrite /rem_inv /get_side /= in hc.
+    by rewrite -(proj2 hh) hc. }
+  rewrite hb.
+  cbn [assertD].
+  apply: r_put_rhs.
+  eapply rpre_weaken_rule with
+    (pre := fun '(s0,s1) => heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+      shrincs_stateful_sim_live (s0,s1)).
+  2: {
+    move=> s0 s1 [s1' [[s1'' [[s0' [[[[hinv hd] hr] hc] ->]] ->]] ->]].
+    have hh := proj2 (proj1 (proj1 (proj1 (proj2 hinv)))).
+    rewrite /shrincs_stateful_sim_hash_count /rel_app /get_side in hh.
+    cbn [fst snd] in hh.
+    rewrite /rem_inv /get_side /= in hc.
+    have hnew := shrincs_stateful_sim_heap_hash_charge s0' s1'' hinv.
+    rewrite -(proj1 hh) -(proj2 hh) hc in hnew.
+    exact hnew.
+  }
+  rewrite shrincs_fxmss_rom_route_query_domain.
+  case hx: (fxmss_sf_hash_valid x).
+  + rewrite (shrincs_fxmss_rom_route_query_valid x hx).
+    change (path_rom.ps_hash_valid (shrincs_rom_scheme false) x)
+      with (fxmss_sf_hash_valid x).
+    rewrite hx.
+    eapply r_bind with
+      (mid := fun '(v0,s0) '(v1,s1) => v0 = v1 /\
+        (heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+         shrincs_stateful_sim_live (s0,s1))).
+    * exact: shrincs_stateful_rom_lookup_couple hx.
+    * move=> md0 md1.
+      apply: r_ret.
+      by move=> s0 s1 [-> hi].
+  + change (path_rom.ps_hash_valid (shrincs_rom_scheme false) x)
+      with (fxmss_sf_hash_valid x).
+    rewrite hx.
+    apply: r_ret.
+    by move=> s0 s1 hi.
+- cbn [assertD code_link].
+  exact: r_fail.
+Qed.
