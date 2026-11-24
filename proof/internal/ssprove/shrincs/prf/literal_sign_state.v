@@ -141,3 +141,32 @@ move=> s0 s1 [u [hi ->]].
 split; first reflexivity.
 exact: (shrincs_prf_literal_at_set_left p t u s1 hi hr).1.
 Qed.
+
+(* Sealing preparation as a code equation avoids expensive conversion of
+   its sampler inside the relational signing continuation. *)
+Lemma shrincs_prf_literal_stateless_code hedged
+    (secret : shrincs_secret) (pk : bytes 48) (cm : shrincs_message) :
+  (x ← path_rom.ps_sign_prepare (shrincs_rom_scheme hedged) (secret,pk).1 cm true ;;
+    let: (sk', (query, aux)) := x in
+    #put path_rom.ps_st_loc (shrincs_rom_scheme hedged) := Some (sk',(secret,pk).2) ;;
+    md ← path_rom.optional_lookup (shrincs_rom_scheme hedged) query ;;
+    ret (path_rom.ps_sign_finish (shrincs_rom_scheme hedged) aux md)) =
+  (if hedged then
+    random ← dBytes 16 ;;
+    #put path_rom.ps_st_loc (shrincs_rom_scheme hedged) := Some (secret,pk) ;;
+    ret (shrincs_sign_path cm.2 cm.1 secret.1 secret.2 true (Some random))
+  else
+    #put path_rom.ps_st_loc (shrincs_rom_scheme hedged) := Some (secret,pk) ;;
+    ret (shrincs_sign_path cm.2 cm.1 secret.1 secret.2 true None)).
+Proof.
+change (path_rom.ps_sign_prepare (shrincs_rom_scheme hedged) (secret,pk).1 cm true)
+  with (shrincs_sign_prepare hedged secret cm true).
+rewrite /shrincs_sign_prepare /path_rom.optional_lookup.
+set d16 := dBytes 16.
+clearbody d16.
+cbn [prog].
+case: hedged.
+- rewrite ?bind_assoc.
+  reflexivity.
+- reflexivity.
+Qed.

@@ -137,3 +137,20 @@ rewrite /shrincs_prf_stateful_signature
   (shrincs_prf_stateful_sign st.1.1.1 st.2.1 st.2.2 ks q a md ha).
 exact hf.
 Qed.
+
+Lemma shrincs_prf_literal_stateless_finish st ks kp q cm random
+    (secret : shrincs_secret) (tab : chMap (kh_M shrincs_khf_prf) (bytes 16)) :
+  secret = (shrincs_fxmss_rom_pack_secret st ks kp,
+    shrincs_fxmss_rom_counter st.2 q) ->
+  tab = shrincs_prf_real_table st.1.1.1 st.2.1 st.2.2 ks ->
+  fxmss_sf_message_valid cm ->
+  shrincs_sign_path cm.2 cm.1 secret.1 secret.2 true random =
+  Some (shrincs_prf_stateless_signature st.1.1.1 st.1.1.2 st.1.2 tab
+    (kh_eval shrincs_khf_prf_msg kp
+      (shrincs_slh_prf_msg_input (if random is Some r then r else st.1.1.1)
+        (shrincs_sf_bound_message cm.2 cm.1 st.1.2))) cm).
+Proof.
+move=> hs ht hm.
+rewrite hs ht.
+exact: (shrincs_prf_literal_stateless_sign st ks kp q cm random hm).
+Qed.
