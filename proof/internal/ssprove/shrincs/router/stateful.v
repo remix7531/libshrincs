@@ -1112,3 +1112,63 @@ cbn [fst snd].
 rewrite !get_set_heap_eq.
 exact: shrincs_fxmss_rom_rom_rel_set.
 Qed.
+
+Definition shrincs_stateful_sim_caches
+    (internal : option shrincs_fxmss_state)
+    (shared : chMap (kh_M shrincs_khf_prf_msg) (bytes 16))
+    (sf : chMap (shrincs_fxmss_coord × shrincs_fxmss_bytes) (bytes 16))
+    (sl : chMap (kh_M shrincs_khf_prf_msg) (bytes 16)) : Prop :=
+  match internal with
+  | None => shared = emptym /\ sf = emptym /\ sl = emptym
+  | Some st => shrincs_stateful_randomizers_rel st.1.1.1 shared sf sl
+  end.
+
+Definition shrincs_stateful_sim_randomizers : precond :=
+  rel_app [:: (rhs, shrincs_fxmss_st_loc); (lhs, shrincs_prf_randomizers_loc);
+    (rhs, shrincs_fxmss_rt_loc); (rhs, shrincs_stateful_randomizers_loc)]
+    shrincs_stateful_sim_caches.
+
+Lemma shrincs_stateful_sim_randomizers_put (l : Location) (v : l) :
+  l.1 \notin [:: shrincs_fxmss_st_loc.1; shrincs_prf_randomizers_loc.1;
+    shrincs_fxmss_rt_loc.1; shrincs_stateful_randomizers_loc.1] ->
+  put_pre_cond l v shrincs_stateful_sim_randomizers.
+Proof.
+move=> hl.
+apply: put_pre_cond_rel_app.
+exact: hl.
+Qed.
+
+Lemma shrincs_stateful_sim_randomizers_sf s0 s1 st a m r :
+  get_heap s1 shrincs_fxmss_st_loc = Some st ->
+  shrincs_stateful_sim_randomizers (s0,s1) ->
+  shrincs_stateful_sim_randomizers
+    (set_heap s0 shrincs_prf_randomizers_loc
+       (setm (get_heap s0 shrincs_prf_randomizers_loc)
+         (shrincs_fxmss_prf_msg_input st.1.1.1 a m) r),
+     set_heap s1 shrincs_fxmss_rt_loc
+       (setm (get_heap s1 shrincs_fxmss_rt_loc) (a,m) r)).
+Proof.
+move=> hst.
+rewrite /shrincs_stateful_sim_randomizers /rel_app /get_side.
+cbn [fst snd].
+rewrite !get_set_heap_eq !get_set_heap_neq // hst.
+exact: shrincs_stateful_randomizers_set_sf.
+Qed.
+
+Lemma shrincs_stateful_sim_randomizers_sl s0 s1 st random m r :
+  get_heap s1 shrincs_fxmss_st_loc = Some st ->
+  shrincs_stateful_sim_randomizers (s0,s1) ->
+  shrincs_stateful_sim_randomizers
+    (set_heap s0 shrincs_prf_randomizers_loc
+       (setm (get_heap s0 shrincs_prf_randomizers_loc)
+         (shrincs_slh_prf_msg_input random m) r),
+     set_heap s1 shrincs_stateful_randomizers_loc
+       (setm (get_heap s1 shrincs_stateful_randomizers_loc)
+         (shrincs_slh_prf_msg_input random m) r)).
+Proof.
+move=> hst.
+rewrite /shrincs_stateful_sim_randomizers /rel_app /get_side.
+cbn [fst snd].
+rewrite !get_set_heap_eq !get_set_heap_neq // hst.
+exact: shrincs_stateful_randomizers_set_sl.
+Qed.
