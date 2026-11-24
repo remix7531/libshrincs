@@ -13,6 +13,7 @@ From Shrincs.internal.ssprove.wots Require Import instance security.
 From Shrincs.internal.ssprove.wots Require Import
   hop.prf hop.ud hop.grind hop.compress hop.chain_tcr hop.chain_pre.
 From Shrincs.internal.ssprove.fxmss Require Import theorem.
+From Shrincs.internal.ssprove.slh Require Import model.correct.
 From VST.floyd Require Import VSU.
 From SSProve.Crypt Require Import jasmin_word jasmin_wsize.
 From Stdlib Require Import List.
@@ -23,6 +24,7 @@ From Shrincs Require Import spec.
 Module Scheme := Shrincs.schemes.
 Module Hash := Shrincs.contracts.
 Module HashProof := Shrincs.internal.vst.sha256.correct.
+Module FullProof := Shrincs.internal.ssprove.slh.model.correct.
 
 Import ListNotations.
 Import PackageNotation.
@@ -144,6 +146,25 @@ refine (conj _ (conj _ _)).
 - exact fxmss_sign_correct.
 - exact fxmss_secure.
 Qed.
+
+(** Full SHRINCS key generation is total on legal stateful structures.
+    Every signature returned by either signing path verifies, for every
+    supplied optional randomizer. This is functional correctness of the
+    specification; it asserts no C implementation or security bound. *)
+Theorem shrincs_full_correct :
+  (forall (seed : Bytes 48) (sf_structure : Bytes 2),
+     let tree_shape := nth (uint U8 0) sf_structure 0 in
+     let tree_depth := Z.to_nat (wunsigned (nth (uint U8 0) sf_structure 1)) in
+     ((tree_shape == FXMSS_SHAPE_BALANCED) && (1 <= tree_depth <= 64)%nat
+     || (tree_shape == FXMSS_SHAPE_UNBALANCED) && (1 <= tree_depth)%nat)%bool ->
+     exists seckey pubkey,
+       shrincs_keygen seed sf_structure = Some (seckey, pubkey))
+  /\
+  (forall seed sf_structure seckey pubkey message ctx state opt_rand signature,
+     shrincs_keygen seed sf_structure = Some (seckey, pubkey) ->
+     shrincs_sign message ctx seckey state opt_rand = Some signature ->
+     shrincs_verify message signature ctx pubkey = true).
+Proof. exact FullProof.shrincs_full_correct. Qed.
 
 Theorem sha256_c_correct :
   @VSU NullExtension.Espec nil nil sha256_QP (Hash.spec_sha256 :: nil) emp.

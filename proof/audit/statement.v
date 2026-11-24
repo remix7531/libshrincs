@@ -119,5 +119,19 @@ Check (shrincs_fxmss_correct_and_secure :
       + AdvOf (fxmss_tcrx_game (2 ^ 65 - 1))
           (A ∘ fxmss_R_paired q_s q_h)%sep)).
 
+Check (shrincs_full_correct :
+  (forall (seed : Bytes 48) (sf_structure : Bytes 2),
+     let tree_shape := nth (uint U8 0) sf_structure 0 in
+     let tree_depth := Z.to_nat (wunsigned (nth (uint U8 0) sf_structure 1)) in
+     ((tree_shape == FXMSS_SHAPE_BALANCED) && (1 <= tree_depth <= 64)%nat
+     || (tree_shape == FXMSS_SHAPE_UNBALANCED) && (1 <= tree_depth)%nat)%bool ->
+     exists seckey pubkey,
+       shrincs_keygen seed sf_structure = Some (seckey, pubkey))
+  /\
+  (forall seed sf_structure seckey pubkey message ctx state opt_rand signature,
+     shrincs_keygen seed sf_structure = Some (seckey, pubkey) ->
+     shrincs_sign message ctx seckey state opt_rand = Some signature ->
+     shrincs_verify message signature ctx pubkey = true)).
+
 Check (sha256_c_correct :
   @VSU NullExtension.Espec nil nil sha256_QP (Hash.spec_sha256 :: nil) emp).

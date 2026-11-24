@@ -10,4 +10,5 @@ Set Printing Width 4000.
 
 Print Assumptions shrincs_correct_and_secure.
 Print Assumptions shrincs_fxmss_correct_and_secure.
+Print Assumptions shrincs_full_correct.
 Print Assumptions sha256_c_correct.
