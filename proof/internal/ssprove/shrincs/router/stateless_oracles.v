@@ -168,3 +168,53 @@ rewrite /shrincs_prf_sample_table.
 ssprove_valid.
 exact: sample_seq_valid.
 Qed.
+
+Lemma shrincs_stateless_forwarded_fresh (sf_root : bytes 16)
+    (cm : shrincs_message) (full : seq shrincs_message) (forwarded : seq slh_message) :
+  {subset forwarded <= [seq shrincs_fxmss_rom_embed_message sf_root m | m <- full]} ->
+  cm \notin full ->
+  shrincs_fxmss_rom_embed_message sf_root cm \notin forwarded.
+Proof.
+move=> hsub hfresh.
+apply/negP=> hmem.
+have /mapP [cm' hcm' he] := hsub _ hmem.
+have hc := @shrincs_fxmss_rom_embed_message_inj sf_root cm cm' he.
+subst cm'.
+exact: (negP hfresh hcm').
+Qed.
+
+Lemma shrincs_stateless_empty_verify message ctx pp root :
+  slh_dsa_verify message [::] ctx pp root = false.
+Proof.
+rewrite /slh_dsa_verify.
+case: (size ctx <= 255); reflexivity.
+Qed.
+
+Lemma shrincs_stateless_terminal_verdict (pk : bytes 48) (cm : shrincs_message)
+    (signature : shrincs_signature) (log : seq shrincs_message)
+    (forwarded : seq slh_message) (md : option (bytes 32)) :
+  {subset forwarded <= [seq shrincs_fxmss_rom_embed_message (slice pk 32 16) m
+    | m <- log]} ->
+  (shrincs_stateless_route signature -> md = None) ->
+  let verdict := fxmss_sf_message_valid cm &&
+    shrincs_verify_finish pk cm signature md && (cm \notin log) in
+  slh_message_valid (shrincs_fxmss_rom_embed_message (slice pk 32 16) cm) &&
+    (shrincs_fxmss_rom_embed_message (slice pk 32 16) cm \notin forwarded) &&
+    slh_dsa_verify (shrincs_fxmss_rom_embed_message (slice pk 32 16) cm).2
+      (if verdict && shrincs_stateless_route signature then behead signature else [::])
+      (shrincs_fxmss_rom_embed_message (slice pk 32 16) cm).1
+      (slice pk 0 16) (slice pk 16 16) =
+  verdict && shrincs_stateless_route signature.
+Proof.
+move=> hlog hmd verdict.
+case hv: (verdict && shrincs_stateless_route signature).
+- move/andP: hv => [hv hr].
+  rewrite /verdict in hv.
+  move/andP: hv => [/andP [hm hs] hf].
+  rewrite (hmd hr) in hs.
+  rewrite (@shrincs_stateless_verify pk cm signature hr) hm in hs.
+  rewrite (@shrincs_stateless_message_valid (slice pk 32 16) cm hm).
+  rewrite (@shrincs_stateless_forwarded_fresh (slice pk 32 16) cm log forwarded hlog hf).
+  by rewrite hs.
+- by rewrite shrincs_stateless_empty_verify andbF.
+Qed.
