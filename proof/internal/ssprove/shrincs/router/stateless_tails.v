@@ -117,3 +117,81 @@ by rewrite /shrincs_prf_stateful_signature hk.
 apply r_ret.
 by move=> s0 s1 [hi _]; split.
 Qed.
+
+Lemma r_shrincs_stateless_sl_tail hedged q_s cm st0 st1 :
+  fxmss_sf_message_valid cm ->
+  ⊢ ⦃ fun '(s0,s1) => shrincs_stateless_sign_ready q_s cm st0 st1 (s0,s1) ⦄
+    shrincs_stateless_full_tail hedged (cm,true) st0 ≈
+    (signature ← slh_sign_body hedged q_s
+       (shrincs_fxmss_rom_embed_message (slice st1.2.2.1 32 16) cm) ;;
+     ret (omap (fun signature => uint U8 FXMSS_HEIGHT :: signature) signature))
+    ⦃ fun '(v0,s0) '(v1,s1) => v0=v1 /\ shrincs_stateless_inv q_s 0 (s0,s1) ⦄.
+Proof.
+move=> hvalid.
+apply rpre_hypothesis_rule => s0 s1 hready.
+case: hready => hi [h0 [h1 [hdone hlog]]].
+have hs := proj2 (proj1 (proj1 (proj1 (proj1 hi)))).
+cbv beta iota delta [rel_app get_side fst snd] in hs.
+rewrite h0 h1 in hs.
+case hcomponent: (get_heap s1 slh_state_loc) hs => [[keys pk]|] hs; last contradiction.
+case: hs => he hp hk hsf.
+rewrite /shrincs_stateless_full_tail /= hvalid.
+rewrite -he /slh_sign_body.
+cbn [bind].
+eapply rpre_weaken_rule with (pre := fun '(t0,t1) => t0=s0 /\ t1=s1); last by move=> t0 t1.
+eapply (r_get_rhs_known slh_state_loc (Some (keys,pk)) (fun '(t0,t1) => t0 = s0 /\ t1 = s1)).
+{
+by move=> t0 t1 [_ ->].
+}
+cbn [isSome getSome assertD bind fst snd].
+eapply (r_get_rhs_known slh_done_loc false (fun '(t0,t1) => t0 = s0 /\ t1 = s1)).
+{
+move=> t0 t1 [_ ->].
+have hd := proj2 hi.
+cbv beta iota delta [rel_app get_side fst snd] in hd.
+exact: eq_trans (esym hd) hdone.
+}
+cbn [negb assertD bind].
+eapply (r_get_rhs_known slh_count_loc (get_heap s1 slh_count_loc) (fun '(t0,t1) => t0 = s0 /\ t1 = s1)); first by move=> t0 t1 [_ ->].
+have hcap : get_heap s1 slh_count_loc < q_s.
+{
+have hc := proj2 (proj1 hi).
+cbv beta iota delta [rel_app get_side fst snd] in hc.
+rewrite -addn1.
+exact: leq_trans (proj1 hc) (proj2 hc).
+}
+rewrite hcap.
+cbn [assertD bind].
+match goal with |- ⊢ ⦃ ?pre ⦄ _ ≈ _ ⦃ _ ⦄ => eapply (@r_put_rhs ('option shrincs_signature) ('option shrincs_signature) _ _ _ _ pre) end.
+eapply (r_get_rhs_known slh_log_loc (get_heap s1 slh_log_loc)).
+{
+move=> t0 t1 [u1 [[_ ->] ->]].
+rewrite get_set_heap_neq; first reflexivity.
+reflexivity.
+}
+apply r_put_rhs.
+eapply rpre_weaken_rule with (pre := fun '(t0,t1) => shrincs_stateless_inv q_s 0 (t0,t1)).
+2: {
+move=> t0 t1 [v1 [h ->]].
+case: h => u1 [[-> ->] ->].
+exact: shrincs_stateless_inv_forward hi h0 hlog.
+}
+rewrite (@shrincs_stateless_message_valid (slice st0.2.2.1 32 16) cm hvalid) hp hk.
+cbn [fst snd].
+rewrite /shrincs_slh_prf_msg_input shrincs_stateless_frame.
+rewrite !bind_assoc.
+eapply r_scheme_bind with (c := shrincs_prf_msg_randomness hedged (slice st0.2.2.1 0 16)); first exact: prog_valid.
+move=> random.
+change (⊢ ⦃ fun '(t0,t1) => shrincs_stateless_inv q_s 0 (t0,t1) ⦄
+ (r ← shrincs_prf_randomizer (false, random ++ shrincs_sf_bound_message cm.2 cm.1 (slice st0.2.2.1 32 16)) ;;
+ ret (Some (shrincs_prf_stateless_signature (slice st0.2.2.1 0 16) (slice st0.2.2.1 16 16) (slice st0.2.2.1 32 16) st0.1 r cm))) ≈
+ (signature ← (r ← slh_randomizer (false, random ++ shrincs_sf_bound_message cm.2 cm.1 (slice st0.2.2.1 32 16)) ;;
+ ret (Some (slh_model_sign (shrincs_prf_stateless_keys (slice st0.2.2.1 0 16) st0.1) (slice st0.2.2.1 0 16, slice st0.2.2.1 16 16) (shrincs_fxmss_rom_embed_message (slice st0.2.2.1 32 16) cm) r))) ;;
+ ret (omap (fun signature => uint U8 FXMSS_HEIGHT :: signature) signature))
+ ⦃ fun '(v0,t0) '(v1,t1) => v0=v1 /\ shrincs_stateless_inv q_s 0 (t0,t1) ⦄).
+ rewrite bind_assoc.
+ eapply r_bind; first exact: r_shrincs_stateless_randomizer_sl.
+ move=> r0 r1. cbn [bind omap]. apply r_ret.
+ move=> t0 t1 [-> hinv]. split; last exact hinv.
+ by rewrite shrincs_stateless_signature.
+ Qed.
