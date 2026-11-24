@@ -1,0 +1,101 @@
+(* SPDX-License-Identifier: MIT
+ *
+ * libshrincs - formally verified SHRINCS implementations.
+ *)
+
+(** * Shrincs.internal.ssprove.shrincs.prf.literal_sign_state
+
+    Signing preserves the shared table and the literal byte state, including
+    refused requests, exhausted stateful paths and hedged stateless signing. *)
+
+From Shrincs.internal.ssprove.lib Require Import prelude toolkit.relational_rules.
+From Shrincs Require Import spec games schemes.
+From Shrincs.internal.ssprove.fxmss Require Import params shape games scheme instance
+  bridge.model bridge.keygen bridge.sign bridge.oracles.
+From Shrincs.internal.ssprove.shrincs Require Import prf.literal prf.literal_sign prf.literal_relation
+  prf.model prf.substitution prf.experiment prf.reduction.
+From mathcomp Require Import word_ssrZ word.
+From SSProve.Crypt Require Import jasmin_word jasmin_wsize.
+From Stdlib Require Import BinInt.
+
+Import PackageNotation.
+#[local] Open Scope nat_scope.
+#[local] Open Scope package_scope.
+#[local] Open Scope sep_scope.
+
+Definition shrincs_prf_literal_at (t : option shrincs_prf_state) : precond :=
+  shrincs_prf_literal_inv ⋊ rel_app [:: (rhs,shrincs_prf_st_loc)] (fun x => x = t).
+
+Lemma shrincs_prf_literal_at_put t (l : Location) (v : l) :
+  l.1 \notin [:: shrincs_prf_literal_st_loc.1; shrincs_prf_st_loc.1] ->
+  put_pre_cond l v (shrincs_prf_literal_at t).
+Proof.
+move=> hl.
+apply: put_pre_cond_conj; first exact: shrincs_prf_literal_put hl.
+apply: put_pre_cond_rel_app.
+by move: hl; rewrite /= !in_cons !orbF => /norP [_ h].
+Qed.
+
+Lemma r_shrincs_prf_literal_read_at {T : choiceType}
+    (f : option (shrincs_secret × bytes 48) -> raw_code T)
+    (g : option shrincs_prf_state -> raw_code T) (post : postcond T T) :
+  (forall p t, shrincs_prf_literal_state_rel p t ->
+    ⊢ ⦃ fun '(s0,s1) => shrincs_prf_literal_at t (s0,s1) ⦄ f p ≈ g t ⦃ post ⦄) ->
+  ⊢ ⦃ fun '(s0,s1) => shrincs_prf_literal_inv (s0,s1) ⦄
+    (p ← get shrincs_prf_literal_st_loc ;; f p) ≈
+    (t ← get shrincs_prf_st_loc ;; g t) ⦃ post ⦄.
+Proof.
+move=> h.
+eapply r_get_remember_lhs => p.
+eapply r_get_remember_rhs => t.
+eapply (r_fact (shrincs_prf_literal_state_rel p t)).
+{ move=> s0 s1 [[hi hp] ht]. exact: shrincs_prf_literal_read hi hp ht. }
+move=> hr.
+eapply rpre_weaken_rule; first exact: h p t hr.
+by move=> s0 s1 [[hi hp] ht]; split.
+Qed.
+
+Lemma r_shrincs_prf_literal_at_get {T : choiceType} t (l : Location)
+    (f g : l -> raw_code T) (post : postcond T T) :
+  l.1 \notin domm shrincs_prf_literal_private ->
+  (forall v, ⊢ ⦃ fun '(s0,s1) => shrincs_prf_literal_at t (s0,s1) ⦄ f v ≈ g v ⦃ post ⦄) ->
+  ⊢ ⦃ fun '(s0,s1) => shrincs_prf_literal_at t (s0,s1) ⦄
+    (v ← get l ;; f v) ≈ (v ← get l ;; g v) ⦃ post ⦄.
+Proof.
+move=> hl h.
+eapply (@rsame_head_cmd_alt _ _ _ _ (cmd_get l)); last exact h.
+apply cmd_get_preserve_pre.
+move=> s0 s1 [[hi hr] ht].
+exact: hi l hl.
+Qed.
+
+Lemma r_shrincs_prf_literal_at_put {T : choiceType} t (l : Location) (v : l)
+    (c0 c1 : raw_code T) (post : postcond T T) :
+  l.1 \notin [:: shrincs_prf_literal_st_loc.1; shrincs_prf_st_loc.1] ->
+  ⊢ ⦃ fun '(s0,s1) => shrincs_prf_literal_at t (s0,s1) ⦄ c0 ≈ c1 ⦃ post ⦄ ->
+  ⊢ ⦃ fun '(s0,s1) => shrincs_prf_literal_at t (s0,s1) ⦄
+    (#put l := v ;; c0) ≈ (#put l := v ;; c1) ⦃ post ⦄.
+Proof.
+move=> hl h.
+eapply (@rsame_head_cmd_alt _ _ (fun _ => _) (fun _ => _) (cmd_put l v)).
+- apply cmd_put_preserve_pre.
+  exact: shrincs_prf_literal_at_put hl.
+- by move=> [].
+Qed.
+
+Local Opaque get_heap set_heap.
+
+Lemma shrincs_prf_literal_at_set_left p t s0 s1 :
+  shrincs_prf_literal_at t (s0,s1) -> shrincs_prf_literal_state_rel p t ->
+  shrincs_prf_literal_at t (set_heap s0 shrincs_prf_literal_st_loc p,s1).
+Proof.
+move=> [[hi hr] ht] hp.
+split; last exact ht.
+split.
+- apply: heap_ignore_set_l hi.
+  by rewrite /shrincs_prf_literal_private !domm_set !in_fset1U /=.
+- cbv beta iota delta [rel_app get_side fst snd] in ht |- *.
+  rewrite -> (get_set_heap_eq s0 shrincs_prf_literal_st_loc p).
+  by rewrite ht.
+Qed.
+
