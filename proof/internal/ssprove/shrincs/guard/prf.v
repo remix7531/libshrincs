@@ -191,3 +191,17 @@ Proof.
 apply: guard_adv_oracle_eq.
 by rewrite /shrincs_sampledkey_game !shrincs_prf_resolve_gen.
 Qed.
+
+From Shrincs.internal.ssprove.shrincs Require Import prf.message_async.
+
+Lemma shrincs_R_prf_msg_async_terminal_abort_equiv hedged q_s q_h candidate answer :
+  (_ ← resolve (shrincs_R_prf_msg_async hedged q_s q_h true)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer) =
+  (_ ← resolve (shrincs_R_prf_msg_async hedged q_s q_h false)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret (answer : bool)).
+Proof.
+rewrite !shrincs_R_prf_msg_async_forge /shrincs_prf_forge_body.
+by rewrite !bind_assoc.
+Qed.

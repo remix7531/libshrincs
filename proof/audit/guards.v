@@ -3475,3 +3475,15 @@ Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_sampledkey_gen_only :
   forall (hedged : bool) (q_s q_h : nat) (sp : shrincs_setup) (n : nat) (answer : bool),
   AdvOf (Shrincs.internal.ssprove.shrincs.prf.reduction.shrincs_sampledkey_game hedged q_s q_h)
     (guard_calls (mkopsig path_rom.GEN shrincs_setup (bytes 48)) sp n answer) = 0%R).
+
+From Shrincs.internal.ssprove.shrincs Require Import prf.message_async.
+
+Check (@Shrincs.internal.ssprove.shrincs.guard.prf.shrincs_R_prf_msg_async_terminal_abort_equiv :
+  forall (hedged : bool) (q_s q_h : nat)
+    (candidate : shrincs_message × shrincs_signature) (answer : bool),
+  (_ ← resolve (shrincs_R_prf_msg_async hedged q_s q_h true)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer) =
+  (_ ← resolve (shrincs_R_prf_msg_async hedged q_s q_h false)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate ;;
+    ret answer)).
