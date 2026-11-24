@@ -13,6 +13,7 @@
 From Shrincs.internal.ssprove.lib Require Import prelude games.canonical
   toolkit.sample_seq toolkit.relational_rules chain.ud.
 From Shrincs Require Import spec games schemes.
+From Shrincs.internal.ssprove Require Import shape.
 From Shrincs.internal.ssprove.fxmss Require Import params games instance
   bridge.model bridge.adapter bound.canonical bound.post_prf prf.inputs prf.schedule prf.sampling
   shape scheme leaf.known_message.
@@ -927,7 +928,8 @@ Definition shrincs_stateful_sim_logs : precond :=
     (rhs, shrincs_fxmss_log_loc); (rhs, shrincs_stateful_st_loc)]
     (fun log rlog forwarded st => log = rlog /\
       {subset forwarded <= [seq shrincs_fxmss_rom_embed_message
-        (shrincs_stateful_sim_partner st) m | m <- log]}).
+        (shrincs_stateful_sim_partner st) m | m <- log]} /\
+      (st = None -> log = [::])).
 
 Lemma shrincs_stateful_sim_logs_put (l : Location) (v : l) :
   l.1 \notin [:: shrincs_prf_log_loc.1; shrincs_stateful_log_loc.1;
@@ -940,20 +942,25 @@ exact: hl.
 Qed.
 
 Lemma shrincs_stateful_sim_logs_local s0 s1 cm :
+  isSome (get_heap s1 shrincs_stateful_st_loc) ->
   shrincs_stateful_sim_logs (s0,s1) ->
   shrincs_stateful_sim_logs
     (set_heap s0 shrincs_prf_log_loc (cm :: get_heap s0 shrincs_prf_log_loc),
      set_heap s1 shrincs_stateful_log_loc
        (cm :: get_heap s1 shrincs_stateful_log_loc)).
 Proof.
+move=> hst.
 rewrite /shrincs_stateful_sim_logs /rel_app /get_side.
 cbn [fst snd].
 rewrite !get_set_heap_eq !get_set_heap_neq //.
-move=> [he hs]; split; first by rewrite he.
-exact: shrincs_stateful_log_subset_local hs.
+move=> [he [hs hc]]; split; first by rewrite he.
+split; first exact: shrincs_stateful_log_subset_local hs.
+move=> hn.
+by rewrite hn in hst.
 Qed.
 
 Lemma shrincs_stateful_sim_logs_forward s0 s1 cm :
+  isSome (get_heap s1 shrincs_stateful_st_loc) ->
   shrincs_stateful_sim_logs (s0,s1) ->
   shrincs_stateful_sim_logs
     (set_heap s0 shrincs_prf_log_loc (cm :: get_heap s0 shrincs_prf_log_loc),
@@ -963,6 +970,7 @@ Lemma shrincs_stateful_sim_logs_forward s0 s1 cm :
          (shrincs_stateful_sim_partner (get_heap s1 shrincs_stateful_st_loc)) cm ::
         get_heap s1 shrincs_fxmss_log_loc)).
 Proof.
+move=> hst.
 rewrite /shrincs_stateful_sim_logs /rel_app /get_side.
 cbn [fst snd].
 rewrite !get_set_heap_eq.
@@ -973,8 +981,10 @@ rewrite -> (get_set_heap_neq _ shrincs_fxmss_log_loc _
   shrincs_stateful_st_loc ltac:(reflexivity)).
 rewrite -> (get_set_heap_neq _ shrincs_stateful_log_loc _
   shrincs_stateful_st_loc ltac:(reflexivity)).
-move=> [he hs]; split; first by rewrite he.
-exact: shrincs_stateful_log_subset_cons hs.
+move=> [he [hs hc]]; split; first by rewrite he.
+split; first exact: shrincs_stateful_log_subset_cons hs.
+move=> hn.
+by rewrite hn in hst.
 Qed.
 
 Definition shrincs_stateful_sim_sign_count : precond :=
@@ -1821,4 +1831,148 @@ rewrite bind_assoc.
 apply: bind_cong; first reflexivity.
 apply: functional_extensionality => keys.
 reflexivity.
+Qed.
+
+Lemma shrincs_stateful_sim_logs_gen s0 s1 st :
+  get_heap s1 shrincs_stateful_st_loc = None ->
+  shrincs_stateful_sim_logs (s0,s1) ->
+  shrincs_stateful_sim_logs
+    (s0, set_heap s1 shrincs_stateful_st_loc (Some st)).
+Proof.
+move=> hst.
+rewrite /shrincs_stateful_sim_logs /rel_app /get_side.
+cbn [fst snd].
+rewrite get_set_heap_eq !get_set_heap_neq //.
+move=> [he [hs hc]].
+have hn := hc hst.
+rewrite hn in he hs *.
+split; first exact he.
+split; first exact hs.
+by discriminate.
+Qed.
+
+Lemma shrincs_stateful_sim_state_flags full router internal keys ks kp next :
+  shrincs_stateful_sim_state full router internal keys ks kp next ->
+  isSome full = isSome router /\ isSome router = isSome internal.
+Proof.
+case: full => [[table [msgkey [pk [sp n]]]]|];
+  case: router => [[sl rpk]|];
+  case: internal => [[[[pp partner] root] isp]|] //.
+Qed.
+
+Lemma shrincs_stateful_sim_state_gen (pp sl_root sf_root : bytes 16) sp keys sl msgkey ks kp :
+  shrincs_fxmss_structure_legal sp.1 sp.2 ->
+  known_message_keys_total (shrincs_fxmss_schedule sp) keys ->
+  shrincs_stateful_sim_state
+    (Some (unionm (shrincs_stateful_flat_keys pp sp.1 (uint U8 sp.2)
+      (shrincs_fxmss_schedule sp) keys) sl,
+      (msgkey, ([tuple of pp ++ sl_root ++ sf_root], (sp,0)))))
+    (Some (sl, [tuple of pp ++ sl_root ++ sf_root]))
+    (Some ((pp, zeros 16, sf_root), sp)) keys (Some ks) (Some kp) 0.
+Proof.
+move=> hl hk.
+rewrite /shrincs_stateful_sim_state.
+repeat split; try reflexivity; try assumption.
+- change (slice (pp ++ sl_root ++ sf_root) 0 16 = pp).
+  by rewrite slice_cat_head.
+- change (slice (pp ++ sl_root ++ sf_root) (16 + (16 + 0)) 16 = sf_root).
+  by rewrite !slice_cat_tail slice_all.
+Qed.
+
+Lemma shrincs_stateful_sample_bytes_rhs (B : choiceType) n
+    (pre : precond) (post : postcond B B) (c : raw_code B)
+    (k : bytes n -> raw_code B) :
+  (forall x, ⊢ ⦃ pre ⦄ c ≈ k x ⦃ post ⦄) ->
+  ⊢ ⦃ pre ⦄ c ≈ (x ← dBytes n ;; k x) ⦃ post ⦄.
+Proof.
+elim: n k => [|n ih] k hk.
+- exact: (hk (nil_tuple _)).
+- change (⊢ ⦃ pre ⦄ c ≈
+    (x ← (b ← dByte ;; xs ← dBytes n ;; ret (cons_tuple b xs)) ;; k x)
+    ⦃ post ⦄).
+  rewrite !bind_assoc.
+  cbn [dByte prog bind].
+  eapply r_const_sample_R.
+  + apply: LosslessOp_uniform.
+  + move=> x.
+    rewrite bind_assoc.
+    apply: ih => xs.
+    exact: hk.
+Qed.
+
+Definition shrincs_stateful_sim_gen_heap (h : heap)
+    (pp sl_root sf_root : bytes 16) sp ks kp keys sl : heap :=
+  set_heap
+    (set_heap
+      (set_heap
+        (set_heap
+          (set_heap
+            (set_heap h shrincs_fxmss_st_loc
+              (Some ((pp, zeros 16, sf_root), sp)))
+            shrincs_fxmss_ks_loc (Some ks))
+          shrincs_fxmss_kp_loc (Some kp))
+        shrincs_fxmss_keys_loc keys)
+      shrincs_fxmss_sd_loc emptym)
+    shrincs_stateful_st_loc (Some (sl, [tuple of pp ++ sl_root ++ sf_root])).
+
+Lemma shrincs_stateful_sim_keys_gen s0 s1
+    (pp sl_root sf_root : bytes 16) sp keys sl msgkey ks kp :
+  shrincs_fxmss_structure_legal sp.1 sp.2 ->
+  known_message_keys_total (shrincs_fxmss_schedule sp) keys ->
+  get_heap s1 shrincs_fxmss_next_loc = 0 ->
+  shrincs_stateful_sim_keys
+    (set_heap s0 shrincs_prf_st_loc
+      (Some (unionm (shrincs_stateful_flat_keys pp sp.1 (uint U8 sp.2)
+        (shrincs_fxmss_schedule sp) keys) sl,
+        (msgkey, ([tuple of pp ++ sl_root ++ sf_root], (sp,0))))),
+     shrincs_stateful_sim_gen_heap s1 pp sl_root sf_root sp ks kp keys sl).
+Proof.
+move=> hl hk hn.
+rewrite /shrincs_stateful_sim_keys /shrincs_stateful_sim_gen_heap
+  /rel_app /get_side.
+cbn [fst snd].
+repeat match goal with
+| |- context[get_heap (set_heap ?h ?l ?v) ?l'] =>
+  first [rewrite (get_set_heap_eq h l v) |
+    rewrite (get_set_heap_neq h l v l' ltac:(reflexivity))]
+end.
+rewrite hn.
+exact: shrincs_stateful_sim_state_gen hl hk.
+Qed.
+
+Lemma shrincs_stateful_sim_gen_heap_ignore s0 s1
+    (pp sl_root sf_root : bytes 16) sp keys sl msgkey ks kp :
+  heap_ignore shrincs_stateful_sim_private (s0,s1) ->
+  heap_ignore shrincs_stateful_sim_private
+    (set_heap s0 shrincs_prf_st_loc
+      (Some (unionm (shrincs_stateful_flat_keys pp sp.1 (uint U8 sp.2)
+        (shrincs_fxmss_schedule sp) keys) sl,
+        (msgkey, ([tuple of pp ++ sl_root ++ sf_root], (sp,0))))),
+     shrincs_stateful_sim_gen_heap s1 pp sl_root sf_root sp ks kp keys sl).
+Proof.
+move=> hi.
+apply: heap_ignore_set_l.
+- by rewrite /shrincs_stateful_sim_private domm_union in_fsetU
+    /shrincs_prf_locations !domm_set !in_fset1U eqxx ?orbT.
+- rewrite /shrincs_stateful_sim_gen_heap.
+  do 6 (apply: heap_ignore_set_r; first
+    by rewrite /shrincs_stateful_sim_private !domm_union !in_fsetU
+      /shrincs_stateful_locations /shrincs_fxmss_locs
+      !domm_set !in_fset1U eqxx ?orbT).
+  exact hi.
+Qed.
+
+Lemma shrincs_stateful_sim_keys_empty s0 s1 :
+  get_heap s0 shrincs_prf_st_loc = None ->
+  shrincs_stateful_sim_keys (s0,s1) ->
+  get_heap s1 shrincs_stateful_st_loc = None /\
+  get_heap s1 shrincs_fxmss_st_loc = None /\
+  get_heap s1 shrincs_fxmss_next_loc = 0.
+Proof.
+move=> hs.
+rewrite /shrincs_stateful_sim_keys /rel_app /get_side.
+cbn [fst snd].
+rewrite hs.
+case: (get_heap s1 shrincs_stateful_st_loc) => [[sl pk]|];
+  case: (get_heap s1 shrincs_fxmss_st_loc) => [[[[pp partner] root] sp]|] //.
 Qed.
