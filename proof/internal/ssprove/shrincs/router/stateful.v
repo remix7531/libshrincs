@@ -1499,3 +1499,32 @@ eapply (shrincs_stateful_randomizer_couple
   + split; first exact: shrincs_stateful_sim_live_randomizers_sl hs hl.
     by rewrite get_set_heap_neq.
 Qed.
+
+Lemma shrincs_stateful_sim_state_next table msgkey pk sp n router internal
+    keys ks kp next :
+  shrincs_stateful_sim_state (Some (table,(msgkey,(pk,(sp,n)))))
+    router internal keys ks kp next ->
+  shrincs_stateful_sim_state (Some (table,(msgkey,(pk,(sp,n.+1)))))
+    router internal keys ks kp next.+1.
+Proof.
+case: router => [[sl rpk]|]; last by [].
+case: internal => [[[[pp partner] root] isp]|]; last by [].
+rewrite /shrincs_stateful_sim_state.
+move=> [hpk [hsp [hn hr]]].
+by rewrite hn.
+Qed.
+
+Lemma shrincs_stateful_sim_keys_next s0 s1 table msgkey pk sp n :
+  get_heap s0 shrincs_prf_st_loc = Some (table,(msgkey,(pk,(sp,n)))) ->
+  shrincs_stateful_sim_keys (s0,s1) ->
+  shrincs_stateful_sim_keys
+    (set_heap s0 shrincs_prf_st_loc (Some (table,(msgkey,(pk,(sp,n.+1))))),
+     set_heap s1 shrincs_fxmss_next_loc
+       (get_heap s1 shrincs_fxmss_next_loc).+1).
+Proof.
+move=> hs.
+rewrite /shrincs_stateful_sim_keys /rel_app /get_side.
+cbn [fst snd].
+rewrite !get_set_heap_eq !get_set_heap_neq // hs.
+exact: shrincs_stateful_sim_state_next.
+Qed.
