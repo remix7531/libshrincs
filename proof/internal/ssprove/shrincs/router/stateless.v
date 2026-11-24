@@ -681,3 +681,29 @@ have hl' : shrincs_stateless_log_rel (Some full)
 }
 exact (conj (conj (conj (conj (conj hi' hnew) hr) hl') hc) hd).
 Qed.
+
+Lemma shrincs_stateless_public_key_union pp b d sf_addresses sl_addresses sf_keys sl_keys :
+  let sf := shrincs_prf_table
+    (shrincs_fxmss_prf_queries pp b (uint U8 d) sf_addresses) sf_keys in
+  let sl := shrincs_prf_table
+    [seq shrincs_slh_prf_address_input pp a | a <- sl_addresses] sl_keys in
+  shrincs_prf_public_key pp b d (unionm sf sl) =
+  match shrincs_fxmss_node shrincs_fxmss_sha256
+    (shrincs_prf_stateful_keys pp b (uint U8 d) sf)
+    (uint U64 0) (uint U8 255) pp b (uint U8 d) with
+  | Some sf_root => Some [tuple of pp ++
+      slh_model_root pp (shrincs_prf_stateless_keys pp sl) ++ sf_root]
+  | None => None
+  end.
+Proof.
+move=> sf sl.
+rewrite /shrincs_prf_public_key /slh_model_root.
+rewrite (@shrincs_stateless_stateful_keys_union pp pp b (uint U8 d)
+  sf sl_addresses sl_keys).
+have hsl : shrincs_prf_stateless_keys pp (unionm sf sl) =
+    shrincs_prf_stateless_keys pp sl :=
+  @shrincs_stateless_reindex_union pp pp b (uint U8 d) sf_addresses sf_keys
+    sl shrincs_slh_secret_schedule.
+rewrite hsl.
+reflexivity.
+Qed.
