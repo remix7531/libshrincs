@@ -918,3 +918,61 @@ apply: put_pre_cond_rel_app.
 exact: hl.
 Qed.
 
+Definition shrincs_stateful_sim_partner
+    (router : option (shrincs_prf_key_table × bytes 48)) : bytes 16 :=
+  if router is Some (_, pk) then slice pk 16 16 else zeros 16.
+
+Definition shrincs_stateful_sim_logs : precond :=
+  rel_app [:: (lhs, shrincs_prf_log_loc); (rhs, shrincs_stateful_log_loc);
+    (rhs, shrincs_fxmss_log_loc); (rhs, shrincs_stateful_st_loc)]
+    (fun log rlog forwarded st => log = rlog /\
+      {subset forwarded <= [seq shrincs_fxmss_rom_embed_message
+        (shrincs_stateful_sim_partner st) m | m <- log]}).
+
+Lemma shrincs_stateful_sim_logs_put (l : Location) (v : l) :
+  l.1 \notin [:: shrincs_prf_log_loc.1; shrincs_stateful_log_loc.1;
+    shrincs_fxmss_log_loc.1; shrincs_stateful_st_loc.1] ->
+  put_pre_cond l v shrincs_stateful_sim_logs.
+Proof.
+move=> hl.
+apply: put_pre_cond_rel_app.
+exact: hl.
+Qed.
+
+Lemma shrincs_stateful_sim_logs_local s0 s1 cm :
+  shrincs_stateful_sim_logs (s0,s1) ->
+  shrincs_stateful_sim_logs
+    (set_heap s0 shrincs_prf_log_loc (cm :: get_heap s0 shrincs_prf_log_loc),
+     set_heap s1 shrincs_stateful_log_loc
+       (cm :: get_heap s1 shrincs_stateful_log_loc)).
+Proof.
+rewrite /shrincs_stateful_sim_logs /rel_app /get_side.
+cbn [fst snd].
+rewrite !get_set_heap_eq !get_set_heap_neq //.
+move=> [he hs]; split; first by rewrite he.
+exact: shrincs_stateful_log_subset_local hs.
+Qed.
+
+Lemma shrincs_stateful_sim_logs_forward s0 s1 cm :
+  shrincs_stateful_sim_logs (s0,s1) ->
+  shrincs_stateful_sim_logs
+    (set_heap s0 shrincs_prf_log_loc (cm :: get_heap s0 shrincs_prf_log_loc),
+     set_heap (set_heap s1 shrincs_stateful_log_loc
+       (cm :: get_heap s1 shrincs_stateful_log_loc)) shrincs_fxmss_log_loc
+       (shrincs_fxmss_rom_embed_message
+         (shrincs_stateful_sim_partner (get_heap s1 shrincs_stateful_st_loc)) cm ::
+        get_heap s1 shrincs_fxmss_log_loc)).
+Proof.
+rewrite /shrincs_stateful_sim_logs /rel_app /get_side.
+cbn [fst snd].
+rewrite !get_set_heap_eq.
+rewrite -> (get_set_heap_neq _ shrincs_fxmss_log_loc _
+  shrincs_stateful_log_loc ltac:(reflexivity)).
+rewrite get_set_heap_eq.
+rewrite -> (get_set_heap_neq _ shrincs_fxmss_log_loc _
+  shrincs_stateful_st_loc ltac:(reflexivity)).
+rewrite -> (get_set_heap_neq _ shrincs_stateful_log_loc _
+  shrincs_stateful_st_loc ltac:(reflexivity)).
+move=> [he hs]; split; first by rewrite he.
+exact: shrincs_stateful_log_subset_cons hs.
+Qed.
