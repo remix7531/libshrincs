@@ -1528,3 +1528,64 @@ cbn [fst snd].
 rewrite !get_set_heap_eq !get_set_heap_neq // hs.
 exact: shrincs_stateful_sim_state_next.
 Qed.
+
+Lemma shrincs_stateful_sim_live_hash_charge s0 s1 :
+  shrincs_stateful_sim_live (s0,s1) ->
+  shrincs_stateful_sim_live
+    (set_heap s0 path_rom.ps_hcnt_loc (get_heap s0 path_rom.ps_hcnt_loc).+1,
+     set_heap (set_heap s1 shrincs_stateful_hcnt_loc
+       (get_heap s1 shrincs_stateful_hcnt_loc).+1) shrincs_fxmss_hcnt_loc
+       (get_heap s1 shrincs_fxmss_hcnt_loc).+1).
+Proof.
+rewrite /shrincs_stateful_sim_live /inv_conj.
+move=> [[[[hi hh] hf] hr] hc].
+split.
+- split.
+  + split.
+    * split.
+      -- move: hi.
+         rewrite /shrincs_stateful_sim_keys /shrincs_stateful_sim_logs
+           /shrincs_stateful_sim_sign_count /rel_app /get_side.
+         cbn [fst snd].
+         by rewrite !get_set_heap_neq.
+      -- exact: shrincs_stateful_sim_hash_count_charge hh.
+    * move: hf.
+      rewrite /shrincs_stateful_sim_flags /rel_app /get_side.
+      cbn [fst snd].
+      by rewrite !get_set_heap_neq.
+  + move: hr.
+    rewrite /shrincs_stateful_sim_rom /rel_app /get_side.
+    cbn [fst snd].
+    by rewrite !get_set_heap_neq.
+- move: hc.
+  rewrite /shrincs_stateful_sim_randomizers /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq.
+Qed.
+
+Lemma shrincs_stateful_sim_heap_hash_charge s0 s1 :
+  heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+    shrincs_stateful_sim_live (s0,s1) ->
+  heap_ignore shrincs_stateful_sim_private
+    (set_heap s0 path_rom.ps_hcnt_loc (get_heap s0 path_rom.ps_hcnt_loc).+1,
+     set_heap (set_heap s1 shrincs_stateful_hcnt_loc
+       (get_heap s1 shrincs_stateful_hcnt_loc).+1) shrincs_fxmss_hcnt_loc
+       (get_heap s1 shrincs_fxmss_hcnt_loc).+1) /\
+  shrincs_stateful_sim_live
+    (set_heap s0 path_rom.ps_hcnt_loc (get_heap s0 path_rom.ps_hcnt_loc).+1,
+     set_heap (set_heap s1 shrincs_stateful_hcnt_loc
+       (get_heap s1 shrincs_stateful_hcnt_loc).+1) shrincs_fxmss_hcnt_loc
+       (get_heap s1 shrincs_fxmss_hcnt_loc).+1).
+Proof.
+move=> [hi hl]; split.
+- apply: heap_ignore_set_l.
+  + by rewrite /shrincs_stateful_sim_private domm_union in_fsetU
+      /shrincs_prf_locations !domm_set !in_fset1U eqxx !orbT.
+  + apply: heap_ignore_set_r.
+    * by rewrite /shrincs_stateful_sim_private !domm_union !in_fsetU
+        /shrincs_fxmss_locs !domm_set !in_fset1U eqxx !orbT.
+    * apply: heap_ignore_set_r hi.
+      by rewrite /shrincs_stateful_sim_private !domm_union !in_fsetU
+        /shrincs_stateful_locations !domm_set !in_fset1U eqxx !orbT.
+- exact: shrincs_stateful_sim_live_hash_charge hl.
+Qed.
