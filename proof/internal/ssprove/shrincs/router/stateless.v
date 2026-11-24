@@ -17,10 +17,11 @@ From Shrincs.internal.ssprove.fxmss Require Import games instance scheme model.w
 From Shrincs.internal.ssprove.shrincs Require Import prf.experiment prf.model
   prf.substitution prf.sampling router.split.
 From Shrincs.internal.ssprove.slh Require Import games.
-From mathcomp Require Import word_ssrZ word.
+From mathcomp Require Import word_ssrZ word reals.
+From mathcomp.experimental_reals Require Import distr realsum.
 From SSProve.Crypt Require Import jasmin_word jasmin_wsize.
 
-Import PackageNotation.
+Import PackageNotation GRing.Theory Num.Theory.
 #[local] Open Scope nat_scope.
 #[local] Open Scope package_scope.
 #[local] Open Scope sep_scope.
@@ -109,4 +110,55 @@ Lemma shrincs_stateless_frame sf_root cm :
 Proof.
 by rewrite /slh_frame /shrincs_fxmss_rom_embed_message /shrincs_sf_bound_message
   /= !catA.
+Qed.
+
+Lemma shrincs_stateless_signature pp sl_root sf_root tab random cm :
+  shrincs_prf_stateless_signature pp sl_root sf_root tab random cm =
+  uint U8 FXMSS_HEIGHT :: slh_model_sign (shrincs_prf_stateless_keys pp tab)
+    (pp, sl_root) (shrincs_fxmss_rom_embed_message sf_root cm) random.
+Proof.
+rewrite /shrincs_prf_stateless_signature /slh_model_sign shrincs_stateless_frame.
+case: slh_dsa_digest_message => [[md tree] leaf].
+by rewrite shrincs_fxmss_spec_int_to_byte.
+Qed.
+
+Lemma shrincs_stateless_resolve_forge hedged q_s q_h candidate :
+  resolve (shrincs_R_stateless hedged q_s q_h)
+    (mkopsig path_rom.FORGE (shrincs_message × shrincs_signature) 'bool) candidate =
+  terminal_measure (slh_message × slh_signature) slh_CHECK
+    (shrincs_stateless_candidate_body candidate).
+Proof.
+by rewrite /shrincs_R_stateless /resolve /= coerce_kleisliE.
+Qed.
+
+Lemma shrincs_stateless_terminal hedged q_s q_h L c vc :
+  terminal_adversary (slh_message × slh_signature) slh_CHECK
+    (shrincs_forger false L c vc ∘ shrincs_R_stateless hedged q_s q_h)%sep.
+Proof.
+eapply terminal_adversary_link with
+  (T := shrincs_message × shrincs_signature) (op := path_rom.FORGE)
+  (d := shrincs_stateless_candidate_body).
+- exists c.
+  by rewrite /shrincs_forger path_rom.ps_forger_run.
+- exact: shrincs_stateless_resolve_forge.
+Qed.
+
+Lemma shrincs_stateless_ideal_zero hedged q_s q_h L c vc :
+  Pr' ((shrincs_forger false L c vc ∘ shrincs_R_stateless hedged q_s q_h) ∘
+    slh_ideal_eucma_game hedged q_s false)%sep true = 0%R.
+Proof.
+eapply terminal_adversary_zero.
+- exact: shrincs_stateless_terminal.
+- move=> candidate h.
+  rewrite slh_resolve_check.
+  exact: slh_forge_false.
+Qed.
+
+Lemma shrincs_stateless_advantage_success hedged q_s q_h L c vc :
+  AdvOf (slh_ideal_eucma_game hedged q_s)
+    (shrincs_forger false L c vc ∘ shrincs_R_stateless hedged q_s q_h)%sep =
+  Pr' ((shrincs_forger false L c vc ∘ shrincs_R_stateless hedged q_s q_h) ∘
+    slh_ideal_eucma_game hedged q_s true)%sep true.
+Proof.
+by rewrite AdvE shrincs_stateless_ideal_zero subr0 ger0_norm.
 Qed.
