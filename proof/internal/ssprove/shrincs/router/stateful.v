@@ -1380,3 +1380,122 @@ split.
   repeat split; try reflexivity.
   by move=> m; rewrite in_nil.
 Qed.
+
+(** Couple one local stateless randomizer lookup. The caller supplies the
+    surrounding invariant and its preservation under the synchronized insert. *)
+Lemma shrincs_stateful_randomizer_couple input (pre : precond)
+    (he : forall s0 s1, pre (s0,s1) ->
+      getm (get_heap s0 shrincs_prf_randomizers_loc) input =
+      getm (get_heap s1 shrincs_stateful_randomizers_loc) input)
+    (hp : forall s0 s1 r, pre (s0,s1) ->
+      pre (set_heap s0 shrincs_prf_randomizers_loc
+        (setm (get_heap s0 shrincs_prf_randomizers_loc) input r),
+        set_heap s1 shrincs_stateful_randomizers_loc
+        (setm (get_heap s1 shrincs_stateful_randomizers_loc) input r))) :
+  ⊢ ⦃ fun '(s0,s1) => pre (s0,s1) ⦄
+    shrincs_prf_randomizer input ≈ shrincs_stateful_randomizer input
+  ⦃ fun '(r0,s0) '(r1,s1) => r0 = r1 /\ pre (s0,s1) ⦄.
+Proof.
+rewrite /shrincs_prf_randomizer /shrincs_stateful_randomizer.
+eapply r_get_remember_lhs => table0.
+eapply r_get_remember_rhs => table1.
+eapply (r_fact (getm table0 input = getm table1 input)).
+- move=> s0 s1 [[hi h0] h1].
+  have hh := he s0 s1 hi.
+  rewrite /rem_inv /get_side /= in h0 h1.
+  by rewrite h0 h1 in hh.
+- move=> hh.
+  rewrite hh.
+  case: (getm table1 input) => [r|].
+  + apply: r_ret.
+    by move=> s0 s1 [[hi h0] h1].
+  + eapply r_scheme_bind; first exact: prog_valid.
+    move=> r.
+    apply: r_put_lhs.
+    apply: r_put_rhs.
+    apply: r_ret.
+    move=> s0 s1 [s1' [[s0' [[[hi h0] h1] ->]] ->]].
+    split; first reflexivity.
+    have hi' := hp s0' s1' r hi.
+    rewrite /rem_inv /get_side /= in h0 h1.
+    by rewrite h0 h1 in hi'.
+Qed.
+
+Lemma shrincs_stateful_sim_live_randomizers_sl s0 s1 st random m r :
+  get_heap s1 shrincs_fxmss_st_loc = Some st ->
+  shrincs_stateful_sim_live (s0,s1) ->
+  shrincs_stateful_sim_live
+    (set_heap s0 shrincs_prf_randomizers_loc
+       (setm (get_heap s0 shrincs_prf_randomizers_loc)
+         (shrincs_slh_prf_msg_input random m) r),
+     set_heap s1 shrincs_stateful_randomizers_loc
+       (setm (get_heap s1 shrincs_stateful_randomizers_loc)
+         (shrincs_slh_prf_msg_input random m) r)).
+Proof.
+move=> hst.
+rewrite /shrincs_stateful_sim_live /inv_conj.
+move=> [hi hc]; split.
+- move: hi.
+  rewrite /shrincs_stateful_sim_keys /shrincs_stateful_sim_logs
+    /shrincs_stateful_sim_sign_count /shrincs_stateful_sim_hash_count
+    /shrincs_stateful_sim_flags /shrincs_stateful_sim_rom /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq.
+- exact: shrincs_stateful_sim_randomizers_sl hst hc.
+Qed.
+
+Lemma shrincs_stateful_sim_live_randomizers_sf s0 s1 st a m r :
+  get_heap s1 shrincs_fxmss_st_loc = Some st ->
+  shrincs_stateful_sim_live (s0,s1) ->
+  shrincs_stateful_sim_live
+    (set_heap s0 shrincs_prf_randomizers_loc
+       (setm (get_heap s0 shrincs_prf_randomizers_loc)
+         (shrincs_fxmss_prf_msg_input st.1.1.1 a m) r),
+     set_heap s1 shrincs_fxmss_rt_loc
+       (setm (get_heap s1 shrincs_fxmss_rt_loc) (a,m) r)).
+Proof.
+move=> hst.
+rewrite /shrincs_stateful_sim_live /inv_conj.
+move=> [hi hc]; split.
+- move: hi.
+  rewrite /shrincs_stateful_sim_keys /shrincs_stateful_sim_logs
+    /shrincs_stateful_sim_sign_count /shrincs_stateful_sim_hash_count
+    /shrincs_stateful_sim_flags /shrincs_stateful_sim_rom /rel_app /get_side.
+  cbn [fst snd].
+  by rewrite !get_set_heap_neq.
+- exact: shrincs_stateful_sim_randomizers_sf hst hc.
+Qed.
+
+Lemma shrincs_stateful_randomizer_sl st random m :
+  ⊢ ⦃ fun '(s0,s1) => heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+      shrincs_stateful_sim_live (s0,s1) /\
+      get_heap s1 shrincs_fxmss_st_loc = Some st ⦄
+    shrincs_prf_randomizer (shrincs_slh_prf_msg_input random m) ≈
+    shrincs_stateful_randomizer (shrincs_slh_prf_msg_input random m)
+  ⦃ fun '(r0,s0) '(r1,s1) => r0 = r1 /\
+      (heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+       shrincs_stateful_sim_live (s0,s1) /\
+       get_heap s1 shrincs_fxmss_st_loc = Some st) ⦄.
+Proof.
+eapply (shrincs_stateful_randomizer_couple
+  (shrincs_slh_prf_msg_input random m)
+  (fun '(s0,s1) => heap_ignore shrincs_stateful_sim_private (s0,s1) /\
+    shrincs_stateful_sim_live (s0,s1) /\
+    get_heap s1 shrincs_fxmss_st_loc = Some st)).
+- move=> s0 s1 [hi [hl hs]].
+  have hc := proj2 hl.
+  rewrite /shrincs_stateful_sim_randomizers /rel_app /get_side in hc.
+  cbn [fst snd] in hc.
+  rewrite hs in hc.
+  exact: (proj2 hc random m).
+- move=> s0 s1 r [hi [hl hs]].
+  split.
+  + apply: heap_ignore_set_l.
+    * by rewrite /shrincs_stateful_sim_private domm_union in_fsetU
+        /shrincs_prf_locations !domm_set !in_fset1U eqxx !orbT.
+    * apply: heap_ignore_set_r hi.
+      by rewrite /shrincs_stateful_sim_private !domm_union !in_fsetU
+        /shrincs_stateful_locations !domm_set !in_fset1U eqxx !orbT.
+  + split; first exact: shrincs_stateful_sim_live_randomizers_sl hs hl.
+    by rewrite get_set_heap_neq.
+Qed.
