@@ -10,12 +10,13 @@
     each forwarded message to the resulting stateful root. The shared local
     attempt counter and original-message log cover both signing paths. *)
 
-From Shrincs.internal.ssprove.lib Require Import prelude toolkit.sample_seq games.canonical.
+From Shrincs.internal.ssprove.lib Require Import prelude toolkit.sample_seq
+  toolkit.relational_rules chain.ud games.canonical.
 From Shrincs Require Import spec games schemes.
 From Shrincs.internal.ssprove.fxmss Require Import games instance scheme model.wire
-  prf.schedule bridge.model.
+  prf.inputs prf.schedule bridge.model bridge.oracles.
 From Shrincs.internal.ssprove.shrincs Require Import prf.experiment prf.model
-  prf.substitution prf.sampling prf.schedule router.split.
+  prf.inputs prf.substitution prf.sampling prf.schedule router.split.
 From Shrincs.internal.ssprove.slh Require Import games params model.address
   bridge.table.
 From mathcomp Require Import word_ssrZ word reals.
@@ -433,4 +434,69 @@ exact (eq_trans (congr1 shrincs_prf_sample_table (shrincs_stateless_inputs pp b 
   (@shrincs_prf_sample_table_cat
     (shrincs_fxmss_prf_queries pp b (uint U8 d) (shrincs_fxmss_schedule (b,d)))
     [seq shrincs_slh_prf_address_input pp a | a <- shrincs_slh_secret_schedule])).
+Qed.
+
+Lemma shrincs_stateless_table_absent ms keys input :
+  input \notin ms -> getm (shrincs_prf_table ms keys) input = None.
+Proof.
+elim: ms keys => [|m rest ih] [|key keys];
+  try by rewrite /shrincs_prf_table emptymE.
+rewrite in_cons negb_or => /andP [hn hr].
+rewrite /shrincs_prf_table -/shrincs_prf_table setmE (negbTE hn).
+exact: ih hr.
+Qed.
+
+Lemma shrincs_stateless_sf_input_ne pp pp' b d a j addr :
+  shrincs_fxmss_prf_input pp a b d j != shrincs_slh_prf_address_input pp' addr.
+Proof.
+case: addr => [[[[[layer tree] tag] leaf] x] y].
+rewrite /shrincs_slh_prf_address_input.
+case: ifP => ht; apply/eqP.
+- exact: shrincs_prf_sf_wots_disjoint.
+- exact: shrincs_prf_sf_fors_disjoint.
+Qed.
+
+Lemma shrincs_stateless_sl_table_sf_absent pp pp' b d a j addresses keys :
+  getm (shrincs_prf_table
+    [seq shrincs_slh_prf_address_input pp' addr | addr <- addresses] keys)
+    (shrincs_fxmss_prf_input pp a b d j) = None.
+Proof.
+apply: shrincs_stateless_table_absent.
+apply/negP => /mapP [addr ha he].
+apply: (negP (shrincs_stateless_sf_input_ne pp pp' b d a j addr)).
+exact/eqP.
+Qed.
+
+Lemma shrincs_stateless_sf_table_sl_absent pp pp' b d addresses keys addr :
+  getm (shrincs_prf_table (shrincs_fxmss_prf_queries pp b d addresses) keys)
+    (shrincs_slh_prf_address_input pp' addr) = None.
+Proof.
+apply: shrincs_stateless_table_absent.
+apply/negP => /allpairsP [[a j] [ha hj he]].
+apply: (negP (shrincs_stateless_sf_input_ne pp pp' b d a j addr)).
+apply/eqP.
+exact: esym he.
+Qed.
+
+Lemma shrincs_stateless_stateful_keys_union pp pp' b d sf addresses keys :
+  shrincs_prf_stateful_keys pp b d
+    (unionm sf (shrincs_prf_table
+      [seq shrincs_slh_prf_address_input pp' addr | addr <- addresses] keys)) =
+  shrincs_prf_stateful_keys pp b d sf.
+Proof.
+apply boolp.funext => a.
+rewrite /shrincs_prf_stateful_keys.
+apply: eq_map => j.
+rewrite /shrincs_prf_lookup unionmE shrincs_stateless_sl_table_sf_absent.
+by case: (getm sf (shrincs_fxmss_prf_input pp a b d j)).
+Qed.
+
+Lemma shrincs_stateless_reindex_union pp pp' b d addresses keys sl target :
+  shrincs_slh_reindex_table pp'
+    (unionm (shrincs_prf_table (shrincs_fxmss_prf_queries pp b d addresses) keys) sl)
+    target =
+  shrincs_slh_reindex_table pp' sl target.
+Proof.
+apply: shrincs_stateless_reindex_congr => addr ha.
+by rewrite unionmE shrincs_stateless_sf_table_sl_absent.
 Qed.
