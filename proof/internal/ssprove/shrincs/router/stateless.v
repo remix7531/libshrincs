@@ -224,3 +224,63 @@ congr (flatten _).
 apply: eq_map => leaf.
 by rewrite /= -map_comp.
 Qed.
+
+Lemma shrincs_stateless_schedule_flat (layers : seq nat)
+    (trees : nat -> nat) leaves chains fors_layer fors_trees
+    fors_leaves fors_secrets :
+  flatten [seq flatten [seq flatten [seq
+    [seq shrincs_slh_wots_prf_address (layer, tree, leaf) chain
+      | chain <- iota 0 chains] | leaf <- iota 0 leaves]
+    | tree <- iota 0 (trees layer)] | layer <- layers] ++
+  flatten [seq flatten [seq
+    [seq shrincs_slh_fors_prf_address (fors_layer, tree, leaf) index
+      | index <- iota 0 fors_secrets] | leaf <- iota 0 fors_leaves]
+    | tree <- iota 0 fors_trees] =
+  shrincs_slh_table_addresses [seq (layer, trees layer) | layer <- layers]
+    leaves chains fors_layer fors_trees fors_leaves fors_secrets.
+Proof.
+rewrite /shrincs_slh_table_addresses -map_comp.
+rewrite -(@shrincs_stateless_addresses_flat true fors_layer).
+congr (_ ++ _).
+congr (flatten _).
+apply: eq_map => layer.
+exact: esym (shrincs_stateless_addresses_flat false layer (trees layer) leaves chains).
+Qed.
+
+Lemma shrincs_stateless_layers (power : nat -> nat) :
+  [seq (layer, power (9 * (5 - layer - 1))) | layer <- iota 0 5] =
+  [:: (0, power 36); (1, power 27); (2, power 18);
+    (3, power 9); (4, power 0)].
+Proof.
+reflexivity.
+Qed.
+
+Lemma shrincs_stateless_schedule_power (power : nat -> nat) :
+  flatten [seq flatten [seq flatten [seq
+    [seq shrincs_slh_wots_prf_address (layer, tree, leaf) chain
+      | chain <- iota 0 slh_chain_count]
+    | leaf <- iota 0 (power slh_xmss_height)]
+    | tree <- iota 0 (power (slh_xmss_height * (slh_layer_count - layer - 1)))]
+    | layer <- iota 0 slh_layer_count] ++
+  flatten [seq flatten [seq
+    [seq shrincs_slh_fors_prf_address (0, tree, leaf) index
+      | index <- iota 0 (slh_fors_count * power slh_fors_height)]
+    | leaf <- iota 0 (power slh_xmss_height)]
+    | tree <- iota 0 (power (slh_xmss_height * (slh_layer_count - 1)))] =
+  shrincs_slh_table_addresses
+    [:: (0, power 36); (1, power 27); (2, power 18);
+      (3, power 9); (4, power 0)]
+    (power 9) 35 0 (power 36) (power 9) (10 * power 13).
+Proof.
+rewrite shrincs_stateless_schedule_flat.
+rewrite /slh_xmss_height /slh_layer_count /slh_chain_count
+  /slh_fors_count /slh_fors_height.
+rewrite shrincs_stateless_layers.
+reflexivity.
+Qed.
+
+Lemma shrincs_stateless_schedule :
+  slh_secret_schedule = shrincs_slh_secret_schedule.
+Proof.
+exact (shrincs_stateless_schedule_power (expn 2)).
+Qed.
