@@ -15,11 +15,13 @@ From Shrincs Require Import spec games schemes.
 From Shrincs.internal.ssprove.fxmss Require Import games instance scheme model.wire
   prf.schedule bridge.model.
 From Shrincs.internal.ssprove.shrincs Require Import prf.experiment prf.model
-  prf.substitution prf.sampling router.split.
-From Shrincs.internal.ssprove.slh Require Import games.
+  prf.substitution prf.sampling prf.schedule router.split.
+From Shrincs.internal.ssprove.slh Require Import games params model.address
+  bridge.table.
 From mathcomp Require Import word_ssrZ word reals.
 From mathcomp.experimental_reals Require Import distr realsum.
 From SSProve.Crypt Require Import jasmin_word jasmin_wsize.
+From Stdlib Require Import BinInt Lia.
 
 Import PackageNotation GRing.Theory Num.Theory.
 #[local] Open Scope nat_scope.
@@ -161,4 +163,64 @@ Lemma shrincs_stateless_advantage_success hedged q_s q_h L c vc :
     slh_ideal_eucma_game hedged q_s true)%sep true.
 Proof.
 by rewrite AdvE shrincs_stateless_ideal_zero subr0 ger0_norm.
+Qed.
+
+Lemma shrincs_stateless_frame_bound (a b B : Z) :
+  (a <= 255)%Z -> (b <= B - 384)%Z ->
+  (2 + (a + (16 + b)) <= B - 81)%Z.
+Proof.
+lia.
+Qed.
+
+Lemma shrincs_stateless_message_valid sf_root cm :
+  fxmss_sf_message_valid cm ->
+  slh_message_valid (shrincs_fxmss_rom_embed_message sf_root cm).
+Proof.
+rewrite /fxmss_sf_message_valid /shrincs_sf_message_domain => /andP [hm hc].
+rewrite /slh_message_valid shrincs_stateless_frame
+  /shrincs_fxmss_rom_embed_message /= hc andTb.
+move/leP: hc => hc.
+move/Z.leb_le: hm => hm.
+apply/Z.leb_le.
+rewrite !size_cat size_tuple.
+change (Z.le (Z.of_nat (2 + (size cm.1 + (16 + size cm.2))))
+  (Z.sub (Z.pow 2 61) 81)).
+rewrite !Znat.Nat2Z.inj_add.
+apply: shrincs_stateless_frame_bound.
+- exact: (proj1 (Znat.Nat2Z.inj_le (size cm.1) 255) hc).
+- exact hm.
+Qed.
+
+Lemma shrincs_stateless_verify pk cm signature :
+  shrincs_stateless_route signature ->
+  shrincs_verify_finish pk cm signature None =
+    fxmss_sf_message_valid cm &&
+    slh_dsa_verify
+      (shrincs_fxmss_rom_embed_message (slice pk 32 16) cm).2
+      (behead signature)
+      (shrincs_fxmss_rom_embed_message (slice pk 32 16) cm).1
+      (slice pk 0 16) (slice pk 16 16).
+Proof.
+case: signature => [|indicator rest]; first by rewrite /shrincs_stateless_route.
+rewrite /shrincs_stateless_route => hi.
+rewrite /shrincs_verify_finish hi /shrincs_verify hi /fxmss_sf_message_valid
+  /shrincs_fxmss_rom_embed_message.
+by case: shrincs_sf_message_domain.
+Qed.
+
+Lemma shrincs_stateless_addresses_flat fors layer trees leaves n :
+  shrincs_slh_prf_addresses fors layer trees leaves n =
+    flatten [seq flatten [seq
+      [seq (if fors then shrincs_slh_fors_prf_address
+        else shrincs_slh_wots_prf_address) (layer, tree, leaf) j
+        | j <- iota 0 n] | leaf <- iota 0 leaves] | tree <- iota 0 trees].
+Proof.
+rewrite /shrincs_slh_prf_addresses /shrincs_slh_prf_slots /allpairs
+  map_flatten -map_comp.
+congr (flatten _).
+apply: eq_map => tree.
+rewrite /= -map_comp map_flatten -map_comp.
+congr (flatten _).
+apply: eq_map => leaf.
+by rewrite /= -map_comp.
 Qed.
