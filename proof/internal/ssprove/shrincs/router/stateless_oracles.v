@@ -328,3 +328,136 @@ cbv beta iota delta [shrincs_stateless_inv shrincs_stateless_core_inv
 repeat first [rewrite get_set_heap_eq | rewrite get_set_heap_neq; first reflexivity].
 exact (conj (conj (conj (conj (conj hi' hs) hr) hl') hc') hd).
 Qed.
+
+Lemma shrincs_stateless_inv_randomizer_sf q_s slack s0 s1 payload key :
+  shrincs_stateless_inv q_s slack (s0,s1) ->
+  shrincs_stateless_inv q_s slack
+    (set_heap s0 shrincs_prf_randomizers_loc
+      (setm (get_heap s0 shrincs_prf_randomizers_loc) (true,payload) key),
+     set_heap s1 shrincs_prf_randomizers_loc
+      (setm (get_heap s1 shrincs_prf_randomizers_loc) (true,payload) key)).
+Proof.
+move=> [[[[[hi hs] hr] hl] hc] hd].
+cbv beta iota delta [rel_app get_side fst snd] in hs, hr, hl, hc, hd.
+have hi' : heap_ignore shrincs_stateless_private
+    (set_heap s0 shrincs_prf_randomizers_loc
+      (setm (get_heap s0 shrincs_prf_randomizers_loc) (true,payload) key),
+     set_heap s1 shrincs_prf_randomizers_loc
+      (setm (get_heap s1 shrincs_prf_randomizers_loc) (true,payload) key)).
+{ apply: heap_ignore_set_l;
+    first by rewrite /shrincs_stateless_private !domm_set !in_fset1U /=.
+  apply: heap_ignore_set_r;
+    first by rewrite /shrincs_stateless_private !domm_set !in_fset1U /=.
+  exact hi. }
+have hr' := @shrincs_stateless_randomizers_set_sf _ _ _ payload key hr.
+cbv beta iota delta [shrincs_stateless_inv shrincs_stateless_core_inv
+  rel_app get_side fst snd inv_conj].
+repeat first [rewrite get_set_heap_eq | rewrite get_set_heap_neq; first reflexivity].
+exact (conj (conj (conj (conj (conj hi' hs) hr') hl) hc) hd).
+Qed.
+
+Lemma shrincs_stateless_inv_randomizer_sl q_s slack s0 s1 payload key :
+  shrincs_stateless_inv q_s slack (s0,s1) ->
+  shrincs_stateless_inv q_s slack
+    (set_heap s0 shrincs_prf_randomizers_loc
+      (setm (get_heap s0 shrincs_prf_randomizers_loc) (false,payload) key),
+     set_heap s1 slh_randomizers_loc
+      (setm (get_heap s1 slh_randomizers_loc) (false,payload) key)).
+Proof.
+move=> [[[[[hi hs] hr] hl] hc] hd].
+cbv beta iota delta [rel_app get_side fst snd] in hs, hr, hl, hc, hd.
+have hi' : heap_ignore shrincs_stateless_private
+    (set_heap s0 shrincs_prf_randomizers_loc
+      (setm (get_heap s0 shrincs_prf_randomizers_loc) (false,payload) key),
+     set_heap s1 slh_randomizers_loc
+      (setm (get_heap s1 slh_randomizers_loc) (false,payload) key)).
+{ apply: heap_ignore_set_l;
+    first by rewrite /shrincs_stateless_private !domm_set !in_fset1U /=.
+  apply: heap_ignore_set_r;
+    first by rewrite /shrincs_stateless_private !domm_set !in_fset1U /=.
+  exact hi. }
+have hr' := @shrincs_stateless_randomizers_set_sl _ _ _ payload key hr.
+cbv beta iota delta [shrincs_stateless_inv shrincs_stateless_core_inv
+  rel_app get_side fst snd inv_conj].
+repeat first [rewrite get_set_heap_eq | rewrite get_set_heap_neq; first reflexivity].
+exact (conj (conj (conj (conj (conj hi' hs) hr') hl) hc) hd).
+Qed.
+
+Lemma r_shrincs_stateless_lookup (pre : precond) id0 id1
+    (input : kh_M shrincs_khf_prf_msg) :
+  let l0 := mkloc id0 (emptym : chMap (kh_M shrincs_khf_prf_msg) (bytes 16)) in
+  let l1 := mkloc id1 (emptym : chMap (kh_M shrincs_khf_prf_msg) (bytes 16)) in
+  (forall s0 s1, pre (s0,s1) ->
+    getm (get_heap s0 l0) input = getm (get_heap s1 l1) input) ->
+  (forall s0 s1 key, pre (s0,s1) ->
+    pre (set_heap s0 l0 (setm (get_heap s0 l0) input key),
+         set_heap s1 l1 (setm (get_heap s1 l1) input key))) ->
+  ⊢ ⦃ pre ⦄
+    (table ← get l0 ;;
+     match getm table input with
+     | Some key => ret key
+     | None => key ← dBytes 16 ;; #put l0 := setm table input key ;; ret key
+     end) ≈
+    (table ← get l1 ;;
+     match getm table input with
+     | Some key => ret key
+     | None => key ← dBytes 16 ;; #put l1 := setm table input key ;; ret key
+     end)
+    ⦃ fun '(v0,s0) '(v1,s1) => v0=v1 /\ pre (s0,s1) ⦄.
+Proof.
+move=> l0 l1 hlookup hupdate.
+eapply rpre_weaken_rule with (pre := fun '(s0,s1) => pre (s0,s1)).
+2: by [].
+eapply r_get_remember_lhs => tab0.
+eapply r_get_remember_rhs => tab1.
+eapply (r_fact (getm tab0 input = getm tab1 input)).
+{ move=> s0 s1 [[hi h0] h1].
+  rewrite /rem_inv /get_side /= in h0 h1.
+  rewrite -h0 -h1.
+  exact: hlookup hi. }
+move=> he.
+rewrite -he.
+case: (getm tab0 input) => [key|].
+- apply r_ret.
+  by move=> s0 s1 [[hi h0] h1]; split.
+- eapply r_scheme_bind; first exact: prog_valid.
+  move=> key.
+  apply r_put_lhs.
+  apply r_put_rhs.
+  apply r_ret.
+  move=> s0 s1 [s1' [[s0' [[[hi h0] h1] ->]] ->]].
+  split; first reflexivity.
+  rewrite /rem_inv /get_side /= in h0 h1.
+  have hnew := hupdate s0' s1' key hi.
+  by rewrite h0 h1 in hnew.
+Qed.
+
+Lemma r_shrincs_stateless_randomizer_sf q_s slack payload :
+  ⊢ ⦃ fun '(s0,s1) => shrincs_stateless_inv q_s slack (s0,s1) ⦄
+    shrincs_prf_randomizer (true,payload) ≈ shrincs_prf_randomizer (true,payload)
+    ⦃ fun '(v0,s0) '(v1,s1) => v0=v1 /\ shrincs_stateless_inv q_s slack (s0,s1) ⦄.
+Proof.
+rewrite /shrincs_prf_randomizer.
+apply: (@r_shrincs_stateless_lookup
+  (fun '(s0,s1) => shrincs_stateless_inv q_s slack (s0,s1)) 3351 3351 (true,payload)).
+- move=> s0 s1 [[[[[hi hs] hr] hl] hc] hd].
+  cbv beta iota delta [rel_app get_side fst snd] in hr.
+  exact (hr (true,payload)).
+- move=> s0 s1 key hi.
+  exact: shrincs_stateless_inv_randomizer_sf hi.
+Qed.
+
+Lemma r_shrincs_stateless_randomizer_sl q_s slack payload :
+  ⊢ ⦃ fun '(s0,s1) => shrincs_stateless_inv q_s slack (s0,s1) ⦄
+    shrincs_prf_randomizer (false,payload) ≈ slh_randomizer (false,payload)
+    ⦃ fun '(v0,s0) '(v1,s1) => v0=v1 /\ shrincs_stateless_inv q_s slack (s0,s1) ⦄.
+Proof.
+rewrite /shrincs_prf_randomizer /slh_randomizer.
+apply: (@r_shrincs_stateless_lookup
+  (fun '(s0,s1) => shrincs_stateless_inv q_s slack (s0,s1)) 3351 3104 (false,payload)).
+- move=> s0 s1 [[[[[hi hs] hr] hl] hc] hd].
+  cbv beta iota delta [rel_app get_side fst snd] in hr.
+  exact (hr (false,payload)).
+- move=> s0 s1 key hi.
+  exact: shrincs_stateless_inv_randomizer_sl hi.
+Qed.
