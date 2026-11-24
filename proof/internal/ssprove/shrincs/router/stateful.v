@@ -14,10 +14,11 @@ From Shrincs.internal.ssprove.lib Require Import prelude games.canonical
   toolkit.sample_seq toolkit.relational_rules.
 From Shrincs Require Import spec games schemes.
 From Shrincs.internal.ssprove.fxmss Require Import params games instance
-  bridge.model bridge.adapter bound.canonical prf.inputs prf.schedule prf.sampling.
+  bridge.model bridge.adapter bound.canonical prf.inputs prf.schedule prf.sampling
+  shape scheme leaf.known_message.
 From Shrincs.internal.ssprove.slh Require Import params model.xmss bridge.table.
 From Shrincs.internal.ssprove.shrincs Require Import prf.inputs prf.schedule
-  prf.sampling prf.substitution prf.model prf.message prf.experiment.
+  prf.sampling prf.substitution prf.model prf.message prf.experiment router.split.
 From mathcomp Require Import word_ssrZ word reals.
 From SSProve.Crypt Require Import jasmin_word jasmin_wsize.
 
@@ -113,6 +114,71 @@ eapply valid_bind.
 Qed.
 #[export] Existing Instance shrincs_stateful_uniform_keys_valid.
 
+Local Lemma shrincs_stateful_table_absent ms ys m :
+  m \notin ms -> getm (shrincs_prf_table ms ys) m = None.
+Proof.
+elim: ms ys => [|x xs ih] [|y ys]; try by [].
+rewrite in_cons negb_or => /andP [hne hrest].
+cbn [shrincs_prf_table].
+by rewrite setmE (negbTE hne) (ih ys hrest).
+Qed.
+
+Local Lemma shrincs_stateful_table_nth ms ys m0 y0 j :
+  uniq ms -> size ms = size ys -> j < size ms ->
+  getm (shrincs_prf_table ms ys) (nth m0 ms j) = Some (nth y0 ys j).
+Proof.
+elim: ms ys j => [|x xs ih] [|y ys] [|j] //=.
+- by move=> _ _ _; rewrite setmE eqxx.
+- move/andP=> [hx hu] /eqP.
+  rewrite eqSS => /eqP hs hj.
+  have hn : nth m0 xs j != x.
+  { apply/negP => /eqP he.
+    have hm := mem_nth m0 hj.
+    by rewrite he (negbTE hx) in hm. }
+  rewrite setmE (negbTE hn).
+  exact: ih hu hs hj.
+Qed.
+
+Local Lemma shrincs_stateful_leaf_input_absent pp b d a x j ys :
+  a != x -> j < wots_c_chain_count ->
+  getm (shrincs_prf_table
+    [seq shrincs_fxmss_prf_input pp x b d k | k <- iota 0 wots_c_chain_count] ys)
+    (shrincs_fxmss_prf_input pp a b d j) = None.
+Proof.
+move=> hax hj.
+apply: shrincs_stateful_table_absent.
+apply/negP => /mapP [k hk he].
+move: hk; rewrite mem_iota add0n => /andP [_ hk].
+have hi := @shrincs_fxmss_prf_input_inj pp pp a x b d j k hj hk he.
+have ha := congr1 (fun z => z.2.1) hi.
+change (a = x) in ha.
+by rewrite ha eqxx in hax.
+Qed.
+
+Local Lemma shrincs_stateful_leaf_input_lookup pp b d a ys j :
+  size ys = wots_c_chain_count -> j < wots_c_chain_count ->
+  getm (shrincs_prf_table
+    [seq shrincs_fxmss_prf_input pp a b d k | k <- iota 0 wots_c_chain_count] ys)
+    (shrincs_fxmss_prf_input pp a b d j) = Some (nth (zeros 16) ys j).
+Proof.
+move=> hs hj.
+have hu : uniq [seq shrincs_fxmss_prf_input pp a b d k |
+    k <- iota 0 wots_c_chain_count].
+{ have hinj : {in iota 0 wots_c_chain_count &,
+      injective (fun k => shrincs_fxmss_prf_input pp a b d k)}.
+  { move=> k l hk hl he.
+    move: hk hl; rewrite !mem_iota !add0n => /andP [_ hk] /andP [_ hl].
+    have hi := @shrincs_fxmss_prf_input_inj pp pp a a b d k l hk hl he.
+    exact: (congr1 (fun z => z.2.2) hi). }
+  by rewrite (map_inj_in_uniq hinj) iota_uniq. }
+have ht := @shrincs_stateful_table_nth
+  [seq shrincs_fxmss_prf_input pp a b d k | k <- iota 0 wots_c_chain_count]
+  ys (shrincs_fxmss_prf_input pp a b d 0) (zeros 16) j hu.
+rewrite size_map size_iota hs in ht.
+have he := ht erefl hj.
+rewrite (nth_map 0) ?size_iota // nth_iota // add0n in he.
+Qed.
+
 (** Flatten the internal per-leaf keys at their shared PRF inputs. *)
 Fixpoint shrincs_stateful_flat_keys pp b d (addresses : seq shrincs_fxmss_coord)
     (keys : shrincs_fxmss_key_table) : shrincs_prf_key_table :=
@@ -122,6 +188,176 @@ Fixpoint shrincs_stateful_flat_keys pp b d (addresses : seq shrincs_fxmss_coord)
       (odflt [::] (getm keys a)))
       (shrincs_stateful_flat_keys pp b d rest keys)
   else emptym.
+
+Lemma shrincs_stateful_flat_keys_lookup pp b d addresses keys a j :
+  a \in addresses ->
+  size (odflt [::] (getm keys a)) = wots_c_chain_count ->
+  j < wots_c_chain_count ->
+  getm (shrincs_stateful_flat_keys pp b d addresses keys)
+    (shrincs_fxmss_prf_input pp a b d j) =
+    Some (nth (zeros 16) (odflt [::] (getm keys a)) j).
+Proof.
+elim: addresses => [|x rest ih]; first by rewrite in_nil.
+rewrite in_cons => /orP [/eqP ->|ha] hs hj.
+- cbn [shrincs_stateful_flat_keys].
+  by rewrite unionmE (shrincs_stateful_leaf_input_lookup _ _ _ _ _ _ hs hj).
+- case: (eqVneq a x) => [he|hne].
+  + subst x.
+    cbn [shrincs_stateful_flat_keys].
+    by rewrite unionmE (shrincs_stateful_leaf_input_lookup _ _ _ _ _ _ hs hj).
+  + cbn [shrincs_stateful_flat_keys].
+    rewrite unionmE (shrincs_stateful_leaf_input_absent _ _ _ _ _ _ _ hne hj).
+    exact: ih ha hs hj.
+Qed.
+
+Lemma shrincs_stateful_flat_keys_reindex pp b d addresses keys a :
+  a \in addresses ->
+  size (odflt [::] (getm keys a)) = wots_c_chain_count ->
+  shrincs_prf_stateful_keys pp b d
+    (shrincs_stateful_flat_keys pp b d addresses keys) a =
+    odflt [::] (getm keys a).
+Proof.
+move=> ha hs.
+rewrite /shrincs_prf_stateful_keys.
+have he : [seq shrincs_prf_lookup (shrincs_stateful_flat_keys pp b d addresses keys)
+    (shrincs_fxmss_prf_input pp a b d j) | j <- iota 0 wots_c_chain_count] =
+    [seq nth (zeros 16) (odflt [::] (getm keys a)) j |
+      j <- iota 0 wots_c_chain_count].
+{ apply/eq_in_map => j.
+  rewrite mem_iota add0n => /andP [_ hj].
+  by rewrite /shrincs_prf_lookup
+    (shrincs_stateful_flat_keys_lookup _ _ _ _ _ _ _ ha hs hj). }
+rewrite he -hs.
+by rewrite map_nth_iota0 // take_size.
+Qed.
+
+Lemma shrincs_stateful_flat_keys_root pp b d keys :
+  shrincs_fxmss_structure_legal b d ->
+  known_message_keys_total (shrincs_fxmss_schedule (b,d)) keys ->
+  shrincs_fxmss_node shrincs_fxmss_sha256
+    (shrincs_prf_stateful_keys pp b (uint U8 d)
+      (shrincs_stateful_flat_keys pp b (uint U8 d) (shrincs_fxmss_schedule (b,d)) keys))
+    (uint U64 0) (uint U8 255) pp b (uint U8 d) =
+  shrincs_fxmss_node shrincs_fxmss_sha256
+    (fun a => odflt [::] (getm keys a))
+    (uint U64 0) (uint U8 255) pp b (uint U8 d).
+Proof.
+move=> hl hk.
+apply: shrincs_fxmss_prf_root_congr hl _.
+move=> a ha.
+have hs := @known_message_keys_total_lookup _ _ a hk ha.
+exact: shrincs_stateful_flat_keys_reindex ha hs.
+Qed.
+
+Lemma shrincs_stateful_flat_keys_sign pp b d keys q a md :
+  shrincs_fxmss_select_leaf b d q = Some a ->
+  known_message_keys_total (shrincs_fxmss_schedule (b,d)) keys ->
+  shrincs_fxmss_sign shrincs_fxmss_sha256 md
+    (shrincs_prf_stateful_keys pp b (uint U8 d)
+      (shrincs_stateful_flat_keys pp b (uint U8 d) (shrincs_fxmss_schedule (b,d)) keys))
+    a.2 a.1 pp b (uint U8 d) =
+  shrincs_fxmss_sign shrincs_fxmss_sha256 md
+    (fun x => odflt [::] (getm keys x)) a.2 a.1 pp b (uint U8 d).
+Proof.
+move=> ha hk.
+apply: shrincs_fxmss_prf_sign_selected_congr ha _.
+move=> x hx.
+have hs := @known_message_keys_total_lookup _ _ x hk hx.
+exact: shrincs_stateful_flat_keys_reindex hx hs.
+Qed.
+
+(** Stateless address tags cannot observe any entry of the stateful block. *)
+Lemma shrincs_stateful_flat_keys_stateless_absent pp b d addresses keys pp' addr :
+  getm (shrincs_stateful_flat_keys pp b d addresses keys)
+    (shrincs_slh_prf_address_input pp' addr) = None.
+Proof.
+elim: addresses => [|a rest ih]; first reflexivity.
+cbn [shrincs_stateful_flat_keys].
+have hn : getm (shrincs_prf_table
+    [seq shrincs_fxmss_prf_input pp a b d j | j <- iota 0 wots_c_chain_count]
+    (odflt [::] (getm keys a))) (shrincs_slh_prf_address_input pp' addr) = None.
+{ apply: shrincs_stateful_table_absent.
+  apply/negP => /mapP [j hj he].
+  clear ih.
+  case: addr he => [[[[[l t] tag] k] x] y].
+  rewrite /shrincs_slh_prf_address_input.
+  case: ifP => ht he.
+  - exact: (@shrincs_prf_sf_wots_disjoint pp pp' a b d j _ _ _ _ (esym he)).
+  - exact: (@shrincs_prf_sf_fors_disjoint pp pp' a b d j _ _ _ _ (esym he)). }
+by rewrite unionmE hn ih.
+Qed.
+
+Lemma shrincs_stateful_stateless_reindex_union pp b d addresses keys sl sl_addresses :
+  shrincs_slh_reindex_table pp
+    (unionm (shrincs_stateful_flat_keys pp b d addresses keys) sl) sl_addresses =
+    shrincs_slh_reindex_table pp sl sl_addresses.
+Proof.
+elim: sl_addresses => [|a rest ih]; first reflexivity.
+cbn [shrincs_slh_reindex_table].
+by rewrite unionmE shrincs_stateful_flat_keys_stateless_absent ih.
+Qed.
+
+Lemma shrincs_stateful_stateful_keys_union pp b d addresses keys sl a :
+  a \in addresses ->
+  size (odflt [::] (getm keys a)) = wots_c_chain_count ->
+  shrincs_prf_stateful_keys pp b d
+    (unionm (shrincs_stateful_flat_keys pp b d addresses keys) sl) a =
+    odflt [::] (getm keys a).
+Proof.
+move=> ha hs.
+rewrite -(@shrincs_stateful_flat_keys_reindex pp b d addresses keys a ha hs).
+rewrite /shrincs_prf_stateful_keys.
+apply/eq_in_map => j.
+rewrite mem_iota add0n => /andP [_ hj].
+by rewrite /shrincs_prf_lookup unionmE
+  (shrincs_stateful_flat_keys_lookup _ _ _ _ _ _ _ ha hs hj).
+Qed.
+
+Lemma shrincs_stateful_stateful_root_union pp b d keys sl :
+  shrincs_fxmss_structure_legal b d ->
+  known_message_keys_total (shrincs_fxmss_schedule (b,d)) keys ->
+  shrincs_fxmss_node shrincs_fxmss_sha256
+    (shrincs_prf_stateful_keys pp b (uint U8 d)
+      (unionm (shrincs_stateful_flat_keys pp b (uint U8 d)
+        (shrincs_fxmss_schedule (b,d)) keys) sl))
+    (uint U64 0) (uint U8 255) pp b (uint U8 d) =
+  shrincs_fxmss_node shrincs_fxmss_sha256
+    (fun a => odflt [::] (getm keys a))
+    (uint U64 0) (uint U8 255) pp b (uint U8 d).
+Proof.
+move=> hl hk.
+apply: shrincs_fxmss_prf_root_congr hl _.
+move=> a ha.
+have hs := @known_message_keys_total_lookup _ _ a hk ha.
+exact: shrincs_stateful_stateful_keys_union ha hs.
+Qed.
+
+Lemma shrincs_stateful_stateful_sign_union pp b d keys sl q a md :
+  shrincs_fxmss_select_leaf b d q = Some a ->
+  known_message_keys_total (shrincs_fxmss_schedule (b,d)) keys ->
+  shrincs_fxmss_sign shrincs_fxmss_sha256 md
+    (shrincs_prf_stateful_keys pp b (uint U8 d)
+      (unionm (shrincs_stateful_flat_keys pp b (uint U8 d)
+        (shrincs_fxmss_schedule (b,d)) keys) sl))
+    a.2 a.1 pp b (uint U8 d) =
+  shrincs_fxmss_sign shrincs_fxmss_sha256 md
+    (fun x => odflt [::] (getm keys x)) a.2 a.1 pp b (uint U8 d).
+Proof.
+move=> ha hk.
+apply: shrincs_fxmss_prf_sign_selected_congr ha _.
+move=> x hx.
+have hs := @known_message_keys_total_lookup _ _ x hk hx.
+exact: shrincs_stateful_stateful_keys_union hx hs.
+Qed.
+
+Lemma shrincs_stateful_stateless_keys_union pp b d addresses keys sl :
+  shrincs_prf_stateless_keys pp
+    (unionm (shrincs_stateful_flat_keys pp b d addresses keys) sl) =
+    shrincs_prf_stateless_keys pp sl.
+Proof.
+rewrite /shrincs_prf_stateless_keys.
+apply: shrincs_stateful_stateless_reindex_union.
+Qed.
 
 Lemma shrincs_stateful_flat_keys_set_absent pp b d addresses keys a xs :
   a \notin addresses ->
