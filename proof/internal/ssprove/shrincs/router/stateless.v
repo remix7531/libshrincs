@@ -10,7 +10,7 @@
     each forwarded message to the resulting stateful root. The shared local
     attempt counter and original-message log cover both signing paths. *)
 
-From Shrincs.internal.ssprove.lib Require Import prelude toolkit.sample_seq.
+From Shrincs.internal.ssprove.lib Require Import prelude toolkit.sample_seq games.canonical.
 From Shrincs Require Import spec games schemes.
 From Shrincs.internal.ssprove.fxmss Require Import games instance scheme model.wire
   prf.schedule bridge.model.
@@ -63,19 +63,21 @@ Definition shrincs_stateless_sign_body (hedged : bool) (q_s : nat)
     else ret None
   else shrincs_prf_sign_body (fun _ => shrincs_prf_randomizer) hedged q_s request.
 
+(** Reuse the complete checker so filtered stateful candidates retain their
+    ROM effects. Refusal uses an empty SLH signature, preserving one terminal
+    CHECK for every admitted execution. *)
+Definition shrincs_stateless_candidate_body
+    (candidate : shrincs_message × shrincs_signature) :
+    raw_code (slh_message × slh_signature) :=
+  st ← getSome shrincs_prf_st_loc ;;
+  verdict ← shrincs_prf_check_body candidate ;;
+  ret (shrincs_fxmss_rom_embed_message (slice st.2.2.1 32 16) candidate.1,
+    if verdict && shrincs_stateless_route candidate.2 then behead candidate.2
+    else [::]).
+
 Definition shrincs_stateless_check_body
     (candidate : shrincs_message × shrincs_signature) : raw_code 'bool :=
-  st ← getSome shrincs_prf_st_loc ;;
-  done ← get path_rom.ps_done_loc ;;
-  #assert ~~ done ;;
-  #put path_rom.ps_done_loc := true ;;
-  log ← get shrincs_prf_log_loc ;;
-  if fxmss_sf_message_valid candidate.1 &&
-      (candidate.1 \notin log) && shrincs_stateless_route candidate.2 then
-    answer ← op (mkopsig slh_CHECK (slh_message × slh_signature) 'bool) ⋅
-      (shrincs_fxmss_rom_embed_message (slice st.2.2.1 32 16) candidate.1, behead candidate.2) ;;
-    ret answer
-  else ret false.
+  slh_measure (shrincs_stateless_candidate_body candidate).
 
 Definition shrincs_R_stateless (hedged : bool) (q_s q_h : nat) :
     package slh_interface shrincs_prf_interface.
@@ -92,7 +94,8 @@ notypeclasses refine [package shrincs_prf_locations;
 ].
 ssprove_valid.
 all: unfold shrincs_stateless_gen_body, shrincs_stateless_sign_body,
-  shrincs_stateless_check_body, shrincs_prf_sign_body,
+  shrincs_stateless_check_body, shrincs_stateless_candidate_body, slh_measure,
+  shrincs_prf_sign_body, shrincs_prf_check_body, path_rom.optional_lookup,
   shrincs_prf_randomizer, path_rom.hash_body, path_rom.shared_lookup.
 all: ssprove_valid.
 rewrite /shrincs_prf_sample_table.
