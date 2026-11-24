@@ -100,3 +100,26 @@ by [].
     * split; first exact: shrincs_stateful_sim_live_randomizers_sf hs hl.
       by rewrite get_set_heap_neq.
 Qed.
+
+Lemma shrincs_stateful_sim_live_next s0 s1 table msgkey pk sp n :
+  get_heap s0 shrincs_prf_st_loc = Some (table,(msgkey,(pk,(sp,n)))) ->
+  shrincs_stateful_sim_live (s0,s1) ->
+  shrincs_stateful_sim_live
+    (set_heap s0 shrincs_prf_st_loc (Some (table,(msgkey,(pk,(sp,n.+1))))),
+     set_heap s1 shrincs_fxmss_next_loc
+       (get_heap s1 shrincs_fxmss_next_loc).+1).
+Proof.
+move=> hs.
+rewrite /shrincs_stateful_sim_live /inv_conj.
+move=> [[[[[[hk hl] hsc] hh] hf] hr] hc].
+have hk' := shrincs_stateful_sim_keys_next s0 s1 table msgkey pk sp n hs hk.
+repeat split; try exact hk'.
+all: move: hl hsc hh hf hr hc.
+all: rewrite /shrincs_stateful_sim_logs /shrincs_stateful_sim_sign_count
+  /shrincs_stateful_sim_hash_count /shrincs_stateful_sim_flags
+  /shrincs_stateful_sim_rom /shrincs_stateful_sim_randomizers /rel_app /get_side.
+all: cbn [fst snd].
+all: rewrite !get_set_heap_neq.
+all: try reflexivity.
+all: tauto.
+Qed.
