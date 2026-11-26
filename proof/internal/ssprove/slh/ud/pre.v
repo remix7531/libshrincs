@@ -5,12 +5,15 @@
 
 (** * Shrincs.internal.ssprove.slh.ud.pre
 
-    The preimage hop in the world [P] of the final UD hop. The static
-    preimage batch queries every position of every chain (cap
-    [slh_wots_count * 35 * 15], a deviation from the paper's single-position
-    cap forced by the class-wide reservation of the batch games): the hidden
-    preimage of the query at position [p] of a chain is the hidden value of
-    the world [P] whose hash is the override entry at position [p+1]. *)
+    The preimage hop in the world [P] of the final UD hop. The static batch
+    reduction fixes its targets before the digits are known, so it queries
+    every position of every chain, with cap [slh_wots_count * 35 * 15]. The
+    hidden preimage of the query at position [p] of a chain is the hidden
+    value of the world [P] whose hash is the override entry at position
+    [p+1]. For the chain candidate [pcand], an adaptive schedule that computes
+    bottom-layer FORS public keys through [EVAL] before reveal, then targets
+    only the predecessor position of each positive bottom-layer digit and
+    every upper-layer position, would meet the paper's [q2] bound. *)
 
 From mathcomp Require Import word_ssrZ word reals.
 From SSProve.Crypt Require Import jasmin_word jasmin_wsize.
@@ -924,12 +927,14 @@ Set Default Goal Selector "!".
 
 Local Transparent G_batch_pre.
 
-(** The preimage hop in the world [P]. The static preimage batch has
-    [slh_wots_count * 35 * 15] targets (every position of every chain), a
-    deviation from the paper's [slh_wots_count * 35] forced by the class-wide
-    reservation of the batch games (no reduction learns the digits before the
-    seed is revealed). The hop removes the event that the candidate extractor
-    returns a preimage of an override entry. *)
+(** The preimage hop in the world [P]. The static batch reduction fixes its
+    targets before the digits are known, so it queries every position of
+    every chain, with cap [slh_wots_count * 35 * 15]. The hop removes the event
+    that the candidate extractor returns a preimage of an override entry.
+    For the chain candidate [pcand], an adaptive schedule that computes
+    bottom-layer FORS public keys through [EVAL] before reveal, then targets
+    only the predecessor position of each positive bottom-layer digit and
+    every upper-layer position, would meet the paper's [q2] bound. *)
 Lemma slh_pre_hop_advantage cand hedged q_s K (A : adversary slh_interface) :
   Adv (slh_pk_game hedged q_s true K)
     (slh_pk_game hedged q_s true (slh_pre_hybrid cand K false)) A =

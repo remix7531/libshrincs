@@ -12,13 +12,13 @@
     value. The hop [slh_ud_game 15] to the world [P] re-expresses the
     override entries as [Th pp t x] of hidden fresh [x].
 
-    The reduction queries every position [0..14] of every chain, because the
-    class-wide reservation of the static batch games forbids selecting the
-    positions by the digit before the seed is revealed. The cap of the hop is
-    therefore [slh_wots_count * 35 * 15]. This is a deviation from the
-    paper's single-position cap, which the WOTS side of the telescope pays in
-    its last undetectability term; the 15 leg terms keep the cap
-    [slh_wots_count * 35]. *)
+    The static batch reduction fixes its targets before the digits are
+    known, so it queries every position [0..14] of every chain, with cap
+    [slh_wots_count * 35 * 15]; the 15 leg terms have cap
+    [slh_wots_count * 35]. An adaptive schedule that computes bottom-layer
+    FORS public keys through [EVAL] before reveal, then targets only the
+    predecessor position of each positive bottom-layer digit and every
+    upper-layer position, would meet the paper's [q2] bound. *)
 
 From mathcomp Require Import reals.
 From Shrincs.internal.ssprove.lib Require Import prelude toolkit.sample_seq
@@ -730,11 +730,12 @@ Local Transparent ud_fG.
 
 (** The last undetectability hop: the hybrid [15] (every revealed node
     fresh) against the world [P] (every revealed node the hash of a hidden
-    fresh value). The static batch has [slh_wots_count * 35 * 15] targets
-    (every position of every chain), because the class-wide reservation of
-    the batch games forbids selecting the positions by the digit before the
-    seed is revealed. The paper's single-position cap [slh_wots_count * 35]
-    is therefore exceeded by the factor 15 in this one term. *)
+    fresh value). The static batch reduction fixes its targets before the
+    digits are known, so it queries every position of every chain, with cap
+    [slh_wots_count * 35 * 15]. An adaptive schedule that computes
+    bottom-layer FORS public keys through [EVAL] before reveal, then targets
+    only the predecessor position of each positive bottom-layer digit and
+    every upper-layer position, would meet the paper's [q2] bound. *)
 Lemma slh_ud_final_advantage hedged q_s V (A : adversary slh_interface) :
   Adv (slh_p_game hedged q_s true V) (slh_ud_game hedged q_s ud_fpos V) A =
   AdvOf (SMUD_game shrincs_thf slh_wots_chain_class ud_fcap)

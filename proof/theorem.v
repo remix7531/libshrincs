@@ -175,7 +175,9 @@ Qed.
     chain-position classes: each leg at its position
     ([slh_wots_position_class s], [slh_wots_count * 35] targets) and the final
     hop, the chain collisions and the preimages at positions 0..14
-    ([slh_wots_chain_class], [slh_wots_count * 35 * 15] targets). *)
+    ([slh_wots_chain_class], [slh_wots_count * 35 * 15] targets). The final hop
+    and preimage term query every position of every chain, fifteen times the
+    one-per-chain count underlying the paper's [q2]. *)
 Theorem shrincs_full_correct_and_secure :
   (forall (seed : Bytes 48) (sf_structure : Bytes 2),
      let tree_shape := nth (uint U8 0) sf_structure 0 in
