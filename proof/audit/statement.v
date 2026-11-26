@@ -13,6 +13,7 @@ From Shrincs.internal.ssprove.wots Require Import instance.
 From Shrincs.internal.ssprove.wots Require Import
   hop.prf hop.ud hop.grind hop.compress hop.chain_tcr hop.chain_pre.
 From Shrincs.internal.ssprove.fxmss Require Import theorem.
+From Shrincs.internal.ssprove.shrincs Require Import prf.reduction theorem.
 From VST.floyd Require Import VSU.
 From SSProve.Crypt Require Import jasmin_word jasmin_wsize.
 From Stdlib Require Import List.
@@ -119,7 +120,7 @@ Check (shrincs_fxmss_correct_and_secure :
       + AdvOf (fxmss_tcrx_game (2 ^ 65 - 1))
           (A ∘ fxmss_R_paired q_s q_h)%sep)).
 
-Check (shrincs_full_correct :
+Check (shrincs_full_correct_and_secure :
   (forall (seed : Bytes 48) (sf_structure : Bytes 2),
      let tree_shape := nth (uint U8 0) sf_structure 0 in
      let tree_depth := Z.to_nat (wunsigned (nth (uint U8 0) sf_structure 1)) in
@@ -131,7 +132,70 @@ Check (shrincs_full_correct :
   (forall seed sf_structure seckey pubkey message ctx state opt_rand signature,
      shrincs_keygen seed sf_structure = Some (seckey, pubkey) ->
      shrincs_sign message ctx seckey state opt_rand = Some signature ->
-     shrincs_verify message signature ctx pubkey = true)).
+     shrincs_verify message signature ctx pubkey = true)
+  /\
+  (forall (hedged : bool) (q_s q_h : nat) (LA : Locations)
+          (c : raw_code (shrincs_message × shrincs_signature)%pack)
+          (vc : ValidCode LA
+                  (path_rom.I_EUCMA_prefix (shrincs_rom_scheme hedged)) c),
+     let A := shrincs_forger hedged LA c vc in
+     AdvOf (shrincs_eucma_game hedged q_s q_h) A
+     <= AdvOf (prf.PRF_game shrincs_khf_prf
+                 (2 ^ 64 * wots_c_chain_count +
+                    (slh_wots_count * 35 + slh_fors_secret_count))%nat)
+          (A ∘ shrincs_R_prf hedged q_s q_h true)%sep
+      + AdvOf (prf.PRF_game shrincs_khf_prf_msg q_s)
+          (A ∘ shrincs_R_prf_msg hedged q_s q_h true)%sep
+      + ((2 ^ 64)%nat)%:R * ((q_h + 1)%:R / ((2 ^ 256)%nat)%:R)
+      + (q_h + q_s + 1)%:R / ((2 ^ 128)%nat)%:R
+      + AdvOf (fxmss_grind_game (2 ^ 64))
+          (A ∘ shrincs_R_sf_grind hedged q_s q_h)%sep
+      + \sum_(0 <= s < wots_c_w.-2)
+          AdvOf (SMUD_game shrincs_thf wots_c_hash_class
+                   (2 ^ 64 * wots_c_chain_count))
+            (A ∘ shrincs_R_sf_ud hedged q_s q_h s)%sep
+      + AdvOf (SMTCR_game shrincs_thf wots_c_hash_class
+                 (2 ^ 64 * (wots_c_chain_count * wots_c_w)))
+          (A ∘ shrincs_R_sf_chain_tcr hedged q_s q_h)%sep
+      + AdvOf (SMPRE_game shrincs_thf wots_c_hash_class
+                 (2 ^ 64 * wots_c_chain_count))
+          (A ∘ shrincs_R_sf_chain_pre hedged q_s q_h)%sep
+      + AdvOf (SMTCR_game shrincs_thf wots_c_pk_class (2 ^ 64))
+          (A ∘ shrincs_R_sf_compress hedged q_s q_h)%sep
+      + AdvOf (fxmss_tree_game (2 ^ 64 - 1))
+          (A ∘ shrincs_R_sf_tree hedged q_s q_h)%sep
+      + AdvOf (fxmss_tcrx_game (2 ^ 65 - 1))
+          (A ∘ shrincs_R_sf_paired hedged q_s q_h)%sep
+      + AdvOf (shrincs_itsr_game q_s)
+          (A ∘ shrincs_R_itsr hedged q_s q_h)%sep
+      + \sum_(0 <= s < 15)
+          AdvOf (SMUD_game shrincs_thf (slh_wots_position_class s)
+                   (slh_wots_count * 35)%nat)
+            (A ∘ shrincs_R_sl_ud hedged q_s q_h s)%sep
+      + AdvOf (SMUD_game shrincs_thf slh_wots_chain_class
+                 (slh_wots_count * 35 * 15)%nat)
+          (A ∘ shrincs_R_sl_ud_final hedged q_s q_h)%sep
+      + AdvOf (SMTCR_game shrincs_thf slh_wots_chain_class
+                 (slh_wots_count * 35 * 15)%nat)
+          (A ∘ shrincs_R_sl_chain_tcr hedged q_s q_h)%sep
+      + AdvOf (SMPRE_game shrincs_thf slh_wots_chain_class
+                 (slh_wots_count * 35 * 15)%nat)
+          (A ∘ shrincs_R_sl_chain_pre hedged q_s q_h)%sep
+      + AdvOf (SMTCR_game shrincs_thf slh_fors_leaf_class
+                 slh_fors_secret_count)
+          (A ∘ shrincs_R_fors_leaf_tcr hedged q_s q_h)%sep
+      + AdvOf (SMTCR_game shrincs_thf slh_tree_class
+                 (2 ^ 46 * 10 * 2 * 2 ^ 13)%nat)
+          (A ∘ shrincs_R_sl_tree hedged q_s q_h)%sep
+      + AdvOf (SMTCR_game shrincs_thf slh_fors_roots_class (2 ^ 45)%nat)
+          (A ∘ shrincs_R_fors_roots hedged q_s q_h)%sep
+      + AdvOf (SMTCR_game shrincs_thf slh_wots_pk_class slh_wots_count)
+          (A ∘ shrincs_R_sl_compress hedged q_s q_h)%sep
+      + 3 * AdvOf (SMTCR_game shrincs_thf slh_fors_leaf_class
+                     slh_fors_secret_count)
+              (shrincs_R_fors_open_tcr hedged q_s q_h LA c vc)
+      + dspr.AdvOf (shrincs_fors_dspr_game slh_fors_secret_count)
+          (shrincs_R_fors_dspr hedged q_s q_h LA c vc))).
 
 Check (sha256_c_correct :
   @VSU NullExtension.Espec nil nil sha256_QP (Hash.spec_sha256 :: nil) emp).

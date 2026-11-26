@@ -9,7 +9,7 @@ Two machine-checked proofs use the literal specification in [proof/spec.v](proof
 
 The statements and composition proofs in [proof/theorem.v](proof/theorem.v) connect both proofs. Correctness and security quantify over the node height, node index, tree balance and tree depth.
 
-`shrincs_full_correct` in [proof/theorem.v](proof/theorem.v) proves functional correctness of the full SHRINCS specification: key generation succeeds on legal structures, and signatures returned by either signing path verify for every supplied optional randomizer. Security of the full scheme is not yet a public result.
+`shrincs_full_correct_and_secure` in [proof/theorem.v](proof/theorem.v) proves functional correctness of the full SHRINCS specification: key generation succeeds on legal structures, and signatures returned by either signing path verify for every supplied optional randomizer. It also bounds the classical-ROM EU-CMA advantage against both signing paths by explicit reductions against the hash games, two shared PRF terms, a DSPR term and digest-collision and reprogramming terms.
 
 [proof/spec.v](proof/spec.v) transcribes the full SHRINCS scheme from the shrincs-bip Python reference at commit `4fe68e3`: WOTS+C, stateful FXMSS, the stateless SLH path and full key generation, signing and verification. The C tests and kernel specification checks read the same reference vectors. [proof/contracts.v](proof/contracts.v) states the C contracts, [proof/games.v](proof/games.v) defines the security experiments and [proof/schemes.v](proof/schemes.v) instantiates them at the specification. These files and the SHA definition import no internal proof modules.
 
