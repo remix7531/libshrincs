@@ -9,6 +9,9 @@
     The search experiments compare their success test with an always-false test. Their public seed is sampled lazily once and shared by every oracle of the experiment. Target selection closes when the seed is revealed. The PRF experiment keeps its key hidden. The KOTS experiment commits the message before generating a key and aborts if signing fails. *)
 
 From mathcomp Require Export boot order algebra.
+From HB Require Import structures.
+From mathcomp Require Import word reals distr.
+From SSProve.Crypt Require Import jasmin_word jasmin_wsize.
 From Stdlib Require Export Utf8.
 From extructures Require Export ord fset fmap.
 From Equations Require Export Equations.
@@ -22,6 +25,7 @@ Set Primitive Projections.
 From SSProve.Crypt Require Export NominalPrelude TotalProbability HybridArgument.
 
 Import PackageNotation.
+#[local] Close Scope Z_scope.
 #[local] Open Scope package_scope.
 #[local] Open Scope sep_scope.
 
@@ -1225,3 +1229,149 @@ Definition ITSR_game (b : bool) : game I_ITSR :=
 
 End ITSRGame.
 End itsr.
+(** ** Signed static-class DSPR
+
+    Ordinary SM-TCR and SM-PRE do not express the decisional second-preimage
+    baseline required by OpenPRE. DSPR commits sixteen-byte inputs at distinct
+    tweaks in a static target class, reveals the shared seed, and accepts one
+    terminal guess. The baseline tests second-preimage existence over exactly
+    the finite sixteen-byte domain. Its advantage is the positive part of the
+    signed success difference for a candidate-producing prefix; the prefix
+    cannot inspect or negate the terminal answer. EVAL excludes the whole
+    target class. All aborting reads and phase checks precede the game bit. *)
+
+Module byte_domain.
+
+Definition byte_fin : finType :=
+  HB.pack (word U8) (CanIsFinite (@ord_of_wordK 8)).
+
+End byte_domain.
+
+Module dspr.
+Import GRing.Theory Num.Theory Order.POrderTheory.
+#[local] Close Scope Z_scope.
+#[local] Open Scope ring_scope.
+
+Definition node : choice_type := chTuple ('word U8) 16.
+Definition finite_node : finType :=
+  [the finType of 16.-tuple byte_domain.byte_fin].
+
+Definition second_preimage {X : finType} {Y : eqType} (f : X -> Y) (x : X) :=
+  [exists z : X, (z != x) && (f z == f x)].
+
+Section Game.
+Context (T : thf) (encode : node -> th_M T)
+    (target_class : th_T T -> bool) (p : nat).
+
+Definition DQUERY : nat := 3200.
+Definition DGETPP : nat := 3201.
+Definition DCHECK : nat := 3202.
+Definition DRUN : nat := 3203.
+
+Definition pp_loc := mkloc 3210 (None : option (th_PP T)).
+Definition targets_loc := mkloc 3211 (emptym : chMap 'nat (th_T T × node)).
+Definition tweaks_loc := mkloc 3212 ([::] : seq (th_T T)).
+Definition revealed_loc := mkloc 3213 false.
+Definition done_loc := mkloc 3214 false.
+Definition locations :=
+  [fmap pp_loc; targets_loc; tweaks_loc; revealed_loc; done_loc].
+
+Definition I_DSPR_prefix := [interface
+  [ DQUERY ] : { th_T T × node ~> th_N T };
+  [ DGETPP ] : { 'unit ~> th_PP T };
+  [ EVAL ] : { th_T T × th_M T ~> th_N T }
+].
+Definition I_DSPR := [interface
+  [ DQUERY ] : { th_T T × node ~> th_N T };
+  [ DGETPP ] : { 'unit ~> th_PP T };
+  [ EVAL ] : { th_T T × th_M T ~> th_N T };
+  [ DCHECK ] : { 'nat × 'bool ~> 'bool }
+].
+Definition candidate_export := [interface [ DRUN ] : { 'unit ~> 'nat × 'bool }].
+
+Definition get_pp : raw_code (th_PP T) :=
+  ppo ← get pp_loc ;;
+  match ppo with
+  | Some pp => ret pp
+  | None => pp ← th_dPP T ;; #put pp_loc := Some pp ;; ret pp
+  end.
+
+#[export] Instance get_pp_valid (I : Interface) : ValidCode locations I get_pp.
+Proof. rewrite /get_pp /locations. ssprove_valid. Qed.
+
+Definition has_second_preimage pp t (x : node) : bool :=
+  @second_preimage finite_node _ (fun z => th_eval T pp t (encode z)) x.
+
+(** All initialization, phase and terminal checks precede the bit. A missing
+    target returns false on both sides; it never changes protocol aborts. *)
+Definition check_body (b : bool) (candidate : nat * bool) : raw_code 'bool :=
+  done ← get done_loc ;;
+  #assert ~~ done ;;
+  revealed ← get revealed_loc ;;
+  #assert revealed ;;
+  pp ← getSome pp_loc ;;
+  targets ← get targets_loc ;;
+  #put done_loc := true ;;
+  match getm targets candidate.1 with
+  | None => ret false
+  | Some (t, x) =>
+      let sp := has_second_preimage pp t x in
+      ret (if b then sp == candidate.2 else sp)
+  end.
+
+#[export] Instance check_valid (I : Interface) b candidate :
+  ValidCode locations I (check_body b candidate).
+Proof. rewrite /check_body /locations. ssprove_valid. Qed.
+
+Definition DSPR_game (b : bool) : game I_DSPR :=
+  [package locations;
+    [ DQUERY ] : { th_T T × node ~> th_N T } '(t, x) {
+      done ← get done_loc ;; #assert ~~ done ;;
+      #assert target_class t ;;
+      revealed ← get revealed_loc ;; #assert ~~ revealed ;;
+      tweaks ← get tweaks_loc ;;
+      #assert (size tweaks < p)%nat ;; #assert t \notin tweaks ;;
+      targets ← get targets_loc ;;
+      #put targets_loc := setm targets (size tweaks) (t, x) ;;
+      #put tweaks_loc := rcons tweaks t ;;
+      pp ← get_pp ;; ret (th_eval T pp t (encode x))
+    };
+    [ DGETPP ] : { 'unit ~> th_PP T } (_) {
+      done ← get done_loc ;; #assert ~~ done ;;
+      pp ← get_pp ;; #put revealed_loc := true ;; ret pp
+    };
+    [ EVAL ] : { th_T T × th_M T ~> th_N T } '(t, m) {
+      done ← get done_loc ;; #assert ~~ done ;;
+      #assert ~~ target_class t ;;
+      pp ← get_pp ;; ret (th_eval T pp t m)
+    };
+    [ DCHECK ] : { 'nat × 'bool ~> 'bool } (candidate) {
+      check_body b candidate
+    }
+  ].
+
+Definition measure (B : package I_DSPR_prefix candidate_export) :
+    package I_DSPR A_export.
+Proof.
+notypeclasses refine [package (loc B);
+  [ RUN.1 ] : { 'unit ~> 'bool } (_) {
+    candidate ← resolve B (mkopsig DRUN 'unit ('nat × 'bool)) tt ;;
+    opr (mkopsig DCHECK ('nat × 'bool) 'bool) candidate (fun b => ret b)
+  }
+].
+ssprove_valid.
+eapply valid_injectMap; last eapply valid_resolve; try exact: pack_valid.
+- apply fhas_fsubmap => kv hkv. fmap_invert hkv; by fmap_solve.
+- by fmap_solve.
+Defined.
+
+End Game.
+
+Definition success_gap (G : bool -> nom_package) (A : nom_package) : R :=
+  Num.max 0 (Pr' (A ∘ G true)%sep true - Pr' (A ∘ G false)%sep true).
+
+Definition AdvOf {T : thf} (G : bool -> nom_package)
+    (B : package (I_DSPR_prefix T) candidate_export) : R :=
+  success_gap G (measure T B).
+
+End dspr.

@@ -11,6 +11,7 @@
     or importing the concrete schemes into the library. *)
 
 From HB Require Import structures.
+From Shrincs Require Import games.
 From Shrincs.internal.ssprove.lib Require Import prelude.
 From Shrincs.internal.ssprove.lib.toolkit Require Import sample_seq probability.
 From mathcomp Require Import word_ssrZ word reals distr realsum.
@@ -22,41 +23,18 @@ Local Open Scope package_scope.
 (* ------------------------------------------------------------------ *)
 (** ** Byte and ordinal conversions *)
 
-Definition byte_of_ord (i : 'I_256) : word U8 :=
-  wrepr U8 (Z.of_nat i).
-Lemma byte_value_range (b : word U8) : Z.to_nat (wunsigned b) < 256.
-Proof.
-have h := wunsigned_range b.
-change (0 <= wunsigned b < 256)%Z in h.
-apply/ltP.
-lia.
-Qed.
-Definition ord_of_byte (b : word U8) : 'I_256 :=
-  Ordinal (byte_value_range b).
-Lemma byte_of_ordK : cancel byte_of_ord ord_of_byte.
-Proof.
-move=> i; apply/val_inj.
-change (Z.to_nat (wunsigned (wrepr U8 (Z.of_nat i))) = i).
-rewrite wunsigned_repr_small.
-- have hi := ltn_ord i; move/ltP: hi => hi.
-  change (0 <= Z.of_nat i < 256)%Z.
-  lia.
-- lia.
-Qed.
-Lemma ord_of_byteK : cancel ord_of_byte byte_of_ord.
-Proof.
-move=> b.
-change (wrepr U8 (Z.of_nat (Z.to_nat (wunsigned b))) = b).
-have heq : Z.of_nat (Z.to_nat (wunsigned b)) = wunsigned b.
-{ have h := wunsigned_range b; lia. }
-by rewrite heq wrepr_unsigned.
-Qed.
+Export byte_domain.
 
-Definition byte_fin : finType := HB.pack (word U8) (CanIsFinite ord_of_byteK).
+Definition byte_of_ord (i : 'I_256) : word U8 := @word_of_ord 8 i.
+Definition ord_of_byte (b : word U8) : 'I_256 := @ord_of_word 8 b.
+
 Lemma card_byte : #|byte_fin| = 256%nat.
 Proof.
 rewrite -(card_ord 256).
-exact: (@bij_eq_card byte_fin _ ord_of_byte (Bijective ord_of_byteK byte_of_ordK)).
+apply: (@bij_eq_card byte_fin [the finType of 'I_256] ord_of_byte).
+exists byte_of_ord.
+- exact: (@ord_of_wordK 8).
+- exact: (@word_of_ordK 8).
 Qed.
 Lemma card_bytes n : #|{: n.-tuple byte_fin}| = (256 ^ n)%nat.
 Proof. by rewrite card_tuple card_byte. Qed.
@@ -78,14 +56,16 @@ Lemma byte_sampler_uniform (b : word U8) :
 Proof.
 rewrite Pr_fst_sample.
 under eq_dlet do rewrite Pr_fst_ret.
-rewrite dlet_uniform (bigD1 (ord_of_byte b)) //= ord_of_byteK dunit1E eqxx.
-have -> : (\sum_(i < 256 | i != ord_of_byte b) dunit (byte_of_ord i) b : Axioms.R) = 0.
+rewrite dlet_uniform (bigD1 (ord_of_byte b)) //=
+  /byte_of_ord /ord_of_byte ord_of_wordK dunit1E eqxx.
+have -> : (\sum_(i < 256 | i != ord_of_word b)
+    dunit (@word_of_ord 8 i) b : Axioms.R) = 0.
 { apply: big1 => i hi.
   rewrite dunit1E.
-  have hn : byte_of_ord i != b.
+  have hn : @word_of_ord 8 i != b.
   { apply/eqP => heq.
-    have := congr1 ord_of_byte heq.
-    rewrite byte_of_ordK => heqi.
+    have := congr1 (@ord_of_word 8) heq.
+    rewrite word_of_ordK => heqi.
     by move: hi; rewrite heqi eqxx. }
   by rewrite (negbTE hn). }
 by rewrite addr0 div1r -pmulrn.

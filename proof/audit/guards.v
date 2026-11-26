@@ -3741,3 +3741,36 @@ Check (Shrincs.internal.ssprove.slh.guard.fors.fors_itsr_common_sampler :
     (guard_calls RUN tt 1 answer) = 0%R).
 
 End Fors_pins.
+
+From Shrincs.internal.ssprove.lib Require Import guard.dspr.
+
+Check (@Shrincs.internal.ssprove.lib.guard.dspr.dspr_query_common :
+  forall (T : thf) (encode : dspr.node -> th_M T)
+    (target_class : th_T T -> bool) (p : nat)
+    (x : th_T T × dspr.node) (n : nat) (answer : bool),
+  AdvOf (Shrincs.games.dspr.DSPR_game
+    T encode target_class p)
+    (guard_calls (dspr.DQUERY, (th_T T × dspr.node, th_N T)) x n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.dspr.dspr_reveal_common :
+  forall (T : thf) (encode : dspr.node -> th_M T)
+    (target_class : th_T T -> bool) (p n : nat) (answer : bool),
+  AdvOf (Shrincs.games.dspr.DSPR_game
+    T encode target_class p)
+    (guard_calls (dspr.DGETPP, ('unit, th_PP T)) tt n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.dspr.dspr_eval_common :
+  forall (T : thf) (encode : dspr.node -> th_M T)
+    (target_class : th_T T -> bool) (p : nat)
+    (x : th_T T × th_M T) (n : nat) (answer : bool),
+  AdvOf (Shrincs.games.dspr.DSPR_game
+    T encode target_class p)
+    (guard_calls (EVAL, (th_T T × th_M T, th_N T)) x n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.dspr.dspr_check_no_setup :
+  forall (T : thf) (encode : dspr.node -> th_M T)
+    (target_class : th_T T -> bool) (p : nat)
+    (x : 'nat × 'bool) (answer : bool),
+  AdvOf (Shrincs.games.dspr.DSPR_game
+    T encode target_class p)
+    (guard_calls (dspr.DCHECK, ('nat × 'bool, 'bool)) x 1 answer) = 0%R).
