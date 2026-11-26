@@ -162,8 +162,11 @@ Qed.
     includes the public seed and root as message context. This statement does
     not instantiate the analysis's independent-function domain-separation
     loss. [dspr.AdvOf] is a one-sided canonical success gap, not an absolute
-    distinguishing advantage; the DSPR and FORS-opening reductions are built
-    from the forger's code, so their terms are stated without [A ∘].
+    distinguishing advantage. The DSPR experiment takes its [(target, guess)]
+    pair from the adversary's own final result, which a reduction linked
+    below the forger cannot return. Both OpenPRE reductions therefore run
+    the routed forger's code themselves, using it as a black box by linking
+    it with the stateless simulation.
 
     The stateless WOTS chains pay sixteen SM-UD terms: fifteen hybrid legs,
     one per chain position, then a final hop that re-expresses every revealed

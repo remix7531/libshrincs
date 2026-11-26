@@ -100,9 +100,12 @@ Definition shrincs_R_itsr hedged q_s q_h : nom_package :=
   (shrincs_R_stateless hedged q_s q_h ∘
     slh_itsr_reduction (slh_accept slh_k_fors) hedged q_s)%sep.
 
-(** The two OpenPRE reductions of the FORS leaf secrets are built from the
-    code of the routed forger, which is the canonical forger
-    [slh_routed_forger_eq] of the stateless endpoint. *)
+(** The two OpenPRE reductions of the FORS leaf secrets run the code of the
+    routed forger, the canonical forger [slh_routed_forger_eq] of the
+    stateless endpoint. The DSPR experiment takes its [(target, guess)] pair
+    from the adversary's own final result, which a reduction linked below
+    the forger cannot return. Both reductions use the forger as a black box:
+    its code is only linked with the stateless simulation. *)
 Definition shrincs_R_fors_dspr hedged q_s q_h (LA : Locations)
     (c : raw_code (shrincs_message × shrincs_signature))
     (vc : ValidCode LA (path_rom.I_EUCMA_prefix (shrincs_rom_scheme hedged)) c) :=
