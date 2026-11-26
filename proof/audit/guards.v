@@ -3820,6 +3820,26 @@ Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_ud_check_null :
     (answer : bool),
   Pr_code (slh_ud_check s V candidate ;; ret answer) empty_heap = distr.dnull).
 
+From Shrincs.internal.ssprove.slh Require Import ud.final.
+
+Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_p_sign_no_setup :
+  forall (hedged : bool) (q_s : nat) (V : slh_view_filter)
+    (cm : slh_message) (answer : bool),
+  AdvOf (fun b : bool => Shrincs.internal.ssprove.slh.ud.final.slh_p_game hedged q_s b V)
+    (guard_calls (slh_SIGN, (slh_message, 'option slh_signature)) cm 1 answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_p_check_no_setup :
+  forall (hedged : bool) (q_s : nat) (V : slh_view_filter)
+    (candidate : slh_message × slh_signature) (answer : bool),
+  AdvOf (fun b : bool => Shrincs.internal.ssprove.slh.ud.final.slh_p_game hedged q_s b V)
+    (guard_calls (slh_CHECK, ((slh_message × slh_signature), 'bool))
+      candidate 1 answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_ud_final_batch_gen_twice :
+  forall (answer : bool),
+  AdvOf Shrincs.internal.ssprove.slh.ud.final.ud_fG
+    (guard_calls (batch_gen, ('unit, batch_output shrincs_thf)) tt 2 answer) = 0%R).
+
 From Shrincs.internal.ssprove.lib Require Import guard.dspr.
 
 Check (@Shrincs.internal.ssprove.lib.guard.dspr.dspr_query_common :

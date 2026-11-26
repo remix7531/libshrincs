@@ -14,7 +14,7 @@ From Shrincs.internal.ssprove.lib Require Import prelude guard.common
   toolkit.denotational_rules guard.static_batch games.static_batch.
 From Shrincs Require Import spec games schemes.
 From Shrincs.internal.ssprove.slh Require Import params bridge.model
-  bridge.table games ud.model ud.games ud.resolve ud.gen_ideal sampling.filter.
+  bridge.table games ud.model ud.games ud.resolve ud.gen_ideal ud.final sampling.filter.
 From mathcomp.experimental_reals Require Import distr.
 
 Import PackageNotation.
@@ -85,3 +85,48 @@ Lemma slh_ud_batch_gen_twice (s : nat) (answer : bool) :
     (guard_calls (batch_gen, ('unit, batch_output shrincs_thf)) tt 2 answer)
   = 0%R.
 Proof. Local Opaque ud_G. exact: batch_ud_gen_twice. Qed.
+
+Local Opaque ud_fk.
+
+Lemma slh_p_sign_no_setup hedged q_s V cm answer :
+  AdvOf (fun b : bool => slh_p_game hedged q_s b V)
+    (guard_calls (slh_SIGN, (slh_message, 'option slh_signature)) cm 1 answer)
+  = 0%R.
+Proof.
+apply: guard_adv_eq.
+rewrite /guard_repeat.
+cbn [code_link].
+exact: (eq_trans
+  (f_equal (fun c => Pr_code (c ;; ret answer) empty_heap)
+    (slh_p_game_sign hedged q_s true V cm))
+  (eq_trans (slh_ud_sign_null ud_fpos hedged q_s cm answer)
+    (esym (eq_trans
+      (f_equal (fun c => Pr_code (c ;; ret answer) empty_heap)
+        (slh_p_game_sign hedged q_s false V cm))
+      (slh_ud_sign_null ud_fpos hedged q_s cm answer))))).
+Qed.
+
+Lemma slh_p_check_no_setup hedged q_s V
+    (candidate : slh_message × slh_signature) answer :
+  AdvOf (fun b : bool => slh_p_game hedged q_s b V)
+    (guard_calls (slh_CHECK, ((slh_message × slh_signature), 'bool))
+      candidate 1 answer) = 0%R.
+Proof.
+apply: guard_adv_eq.
+rewrite /guard_repeat.
+cbn [code_link].
+exact: (eq_trans
+  (f_equal (fun c => Pr_code (c ;; ret answer) empty_heap)
+    (slh_p_game_check hedged q_s true V candidate))
+  (eq_trans (slh_ud_check_null ud_fpos V candidate answer)
+    (esym (eq_trans
+      (f_equal (fun c => Pr_code (c ;; ret answer) empty_heap)
+        (slh_p_game_check hedged q_s false V candidate))
+      (slh_ud_check_null ud_fpos V candidate answer))))).
+Qed.
+
+Lemma slh_ud_final_batch_gen_twice (answer : bool) :
+  AdvOf ud_fG
+    (guard_calls (batch_gen, ('unit, batch_output shrincs_thf)) tt 2 answer)
+  = 0%R.
+Proof. Local Opaque ud_fG. exact: batch_ud_gen_twice. Qed.
