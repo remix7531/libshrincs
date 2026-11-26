@@ -4037,3 +4037,37 @@ Check (Shrincs.internal.ssprove.slh.guard.fors_dspr.fors_dspr_check_no_setup :
   AdvOf (Shrincs.schemes.shrincs_fors_dspr_game p)
     (guard_calls (dspr.DCHECK, ('nat × 'bool, 'bool)) x 1 answer) = 0%R).
 End Fors_dspr_pins.
+
+From Shrincs.internal.ssprove.slh Require Import fors.sim guard.fors_open_pre.
+
+Module Fors_open_pre_pins.
+Check (Shrincs.internal.ssprove.slh.guard.fors_open_pre.fors_open_pre_query_common :
+  forall (n : nat) (answer : bool),
+  AdvOf Shrincs.internal.ssprove.slh.fors.sim.fors_open_pre
+    (guard_calls (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.OQUERY, ('unit, 'list (th_N (shrincs_thf))))
+      tt n answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.slh.guard.fors_open_pre.fors_open_pre_reveal_common :
+  forall (n : nat) (answer : bool),
+  AdvOf Shrincs.internal.ssprove.slh.fors.sim.fors_open_pre
+    (guard_calls (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.OREVEAL, ('unit, th_PP (shrincs_thf)))
+      tt n answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.slh.guard.fors_open_pre.fors_open_pre_open_common :
+  forall (j n : nat) (answer : bool),
+  AdvOf Shrincs.internal.ssprove.slh.fors.sim.fors_open_pre
+    (guard_calls (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.OOPEN, ('nat, dspr.node)) j n answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.slh.guard.fors_open_pre.fors_open_pre_eval_common :
+  forall (x : th_T (shrincs_thf) × th_M (shrincs_thf)) (n : nat)
+    (answer : bool),
+  AdvOf Shrincs.internal.ssprove.slh.fors.sim.fors_open_pre
+    (guard_calls (EVAL, (th_T (shrincs_thf) × th_M (shrincs_thf),
+      th_N (shrincs_thf))) x n answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.slh.guard.fors_open_pre.fors_open_pre_check_no_setup :
+  forall (x : 'nat × dspr.node) (answer : bool),
+  AdvOf Shrincs.internal.ssprove.slh.fors.sim.fors_open_pre
+    (guard_calls (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.OCHECK, ('nat × dspr.node, 'bool)) x 1 answer)
+    = 0%R).
+End Fors_open_pre_pins.
