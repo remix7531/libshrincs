@@ -191,6 +191,19 @@ Definition fxmss_partner (t : tweak) : tweak :=
 Definition fxmss_tcrx_game (p : nat) :=
   tcrx.TCRX_game shrincs_thf fxmss_paired_class fxmss_partner p.
 
+(* The stateless WOTS and hypertree target classes: WOTS+TW chain hashes are
+   tag 0, the public-key compression tag 1, and the hypertree node hash is
+   tag 2 or an inner FORS node (tag 3 with a positive tree-height field). *)
+Definition slh_wots_hash_class (t : tweak) : bool :=
+  t.1.1.1.2 == SL_WOTS_TW_HASH.
+
+Definition slh_wots_pk_class (t : tweak) : bool :=
+  t.1.1.1.2 == SL_WOTS_TW_PK.
+
+Definition slh_tree_class (t : tweak) : bool :=
+  (t.1.1.1.2 == SL_XMSS_TREE) ||
+  ((t.1.1.1.2 == SL_FORS_TREE) && (t.1.2 != uint U32 0)).
+
 (* Tree collision resistance is an instance of the existing SM-TCR game. *)
 Definition fxmss_tree_game (p : nat) :=
   smtcr.SMTCR_game shrincs_thf fxmss_tree_class p.
@@ -518,3 +531,7 @@ Definition shrincs_itsr_g (R : bytes 16)
 Definition shrincs_itsr_game (q : nat) :=
   itsr.ITSR_game shrincs_itsr_khf shrincs_itsr_entry
     shrincs_itsr_g q.
+
+(** The number of WOTS keys of the virtual hypertree, summed over its five
+    layers. *)
+Definition slh_wots_count : nat := 2 ^ 45 + 2 ^ 36 + 2 ^ 27 + 2 ^ 18 + 2 ^ 9.
