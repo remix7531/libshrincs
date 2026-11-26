@@ -3742,6 +3742,55 @@ Check (Shrincs.internal.ssprove.slh.guard.fors.fors_itsr_common_sampler :
 
 End Fors_pins.
 
+From Shrincs.internal.ssprove.slh Require Import params bridge.model.
+From Shrincs.internal.ssprove.slh.sampling Require Import filter.
+From Shrincs.internal.ssprove.slh Require Import guard.hypertree.
+
+Check (@Shrincs.internal.ssprove.slh.guard.hypertree.slh_filtered_gen_only :
+  forall (hedged : bool) (q_s : nat) (K0 K1 : slh_filter) (n : nat) (answer : bool),
+  Adv (slh_filtered_game hedged q_s K0) (slh_filtered_game hedged q_s K1)
+    (guard_calls (slh_GEN, ('unit, slh_public_key)) tt n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.slh.guard.hypertree.slh_filtered_sign_only :
+  forall (hedged : bool) (q_s : nat) (K0 K1 : slh_filter) (cm : slh_message)
+    (n : nat) (answer : bool),
+  Adv (slh_filtered_game hedged q_s K0) (slh_filtered_game hedged q_s K1)
+    (guard_calls (slh_SIGN, (slh_message, 'option slh_signature)) cm n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.slh.guard.hypertree.slh_filtered_check_abort_equiv :
+  forall (T : choiceType) (K0 K1 : slh_filter)
+    (candidate : slh_message × slh_signature) (k : raw_code T) (h : heap),
+  Pr_code (bind (slh_filtered_check K0 candidate) (fun _ => k)) h =
+  Pr_code (bind (slh_filtered_check K1 candidate) (fun _ => k)) h).
+
+Check (@Shrincs.internal.ssprove.slh.guard.hypertree.slh_filtered_check_no_key :
+  forall (K : slh_filter) (candidate : slh_message × slh_signature) (h : heap),
+  get_heap h slh_state_loc = None ->
+  Pr_code (slh_filtered_check K candidate) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.slh.guard.hypertree.slh_filtered_check_after_check :
+  forall (K : slh_filter) (candidate : slh_message × slh_signature) (h : heap),
+  get_heap h slh_done_loc = true ->
+  Pr_code (slh_filtered_check K candidate) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.slh.guard.hypertree.slh_filtered_gen_advof :
+  forall (hedged : bool) (q_s : nat) (K : bool -> slh_filter) (n : nat) (answer : bool),
+  AdvOf (fun b : bool => Shrincs.internal.ssprove.slh.sampling.filter.slh_filtered_game hedged q_s (K b))
+    (guard_calls (slh_GEN, ('unit, slh_public_key)) tt n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.slh.guard.hypertree.slh_filtered_sign_advof :
+  forall (hedged : bool) (q_s : nat) (K : bool -> slh_filter) (cm : slh_message)
+    (n : nat) (answer : bool),
+  AdvOf (fun b : bool => Shrincs.internal.ssprove.slh.sampling.filter.slh_filtered_game hedged q_s (K b))
+    (guard_calls (slh_SIGN, (slh_message, 'option slh_signature)) cm n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.slh.guard.hypertree.slh_filtered_check_no_setup :
+  forall (hedged : bool) (q_s : nat) (K : bool -> slh_filter)
+    (candidate : slh_message × slh_signature) (answer : bool),
+  AdvOf (fun b : bool => Shrincs.internal.ssprove.slh.sampling.filter.slh_filtered_game hedged q_s (K b))
+    (guard_calls (slh_CHECK, ((slh_message × slh_signature), 'bool))
+      candidate 1 answer) = 0%R).
+
 From Shrincs.internal.ssprove.lib Require Import guard.dspr.
 
 Check (@Shrincs.internal.ssprove.lib.guard.dspr.dspr_query_common :
