@@ -212,6 +212,17 @@ Definition slh_tree_class (t : tweak) : bool :=
   (t.1.1.1.2 == SL_XMSS_TREE) ||
   ((t.1.1.1.2 == SL_FORS_TREE) && (t.1.2 != uint U32 0)).
 
+(* The stateless chain classes of the WOTS+TW hashes. The public SM-UD and
+   SM-PRE games reserve their whole target class, so the stateless terms are
+   stated at subclasses of the chain-hash class by chain position (the step
+   field of the address): a single position, and the fifteen positions 0..14
+   at which a chain hashes. *)
+Definition slh_wots_position_class (s : nat) (t : tweak) : bool :=
+  slh_wots_hash_class t && (t.2 == uint U32 s).
+
+Definition slh_wots_chain_class (t : tweak) : bool :=
+  slh_wots_hash_class t && has (fun p => t.2 == uint U32 p) (iota 0 15).
+
 (* Tree collision resistance is an instance of the existing SM-TCR game. *)
 Definition fxmss_tree_game (p : nat) :=
   smtcr.SMTCR_game shrincs_thf fxmss_tree_class p.
