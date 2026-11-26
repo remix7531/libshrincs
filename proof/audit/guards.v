@@ -3791,6 +3791,30 @@ Check (@Shrincs.internal.ssprove.slh.guard.hypertree.slh_filtered_check_no_setup
     (guard_calls (slh_CHECK, ((slh_message × slh_signature), 'bool))
       candidate 1 answer) = 0%R).
 
+From Shrincs.internal.ssprove.slh Require Import ud.games guard.ud.
+
+Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_ud_sign_no_setup :
+  forall (hedged : bool) (q_s : nat) (sv : bool -> nat) (V : slh_view_filter)
+    (cm : slh_message) (answer : bool),
+  AdvOf (fun b : bool => Shrincs.internal.ssprove.slh.ud.games.slh_ud_game hedged q_s (sv b) V)
+    (guard_calls (slh_SIGN, (slh_message, 'option slh_signature)) cm 1 answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_ud_check_no_setup :
+  forall (hedged : bool) (q_s : nat) (sv : bool -> nat) (V : slh_view_filter)
+    (candidate : slh_message × slh_signature) (answer : bool),
+  AdvOf (fun b : bool => Shrincs.internal.ssprove.slh.ud.games.slh_ud_game hedged q_s (sv b) V)
+    (guard_calls (slh_CHECK, ((slh_message × slh_signature), 'bool))
+      candidate 1 answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_ud_sign_null :
+  forall (s : nat) (hedged : bool) (q_s : nat) (cm : slh_message) (answer : bool),
+  Pr_code (slh_ud_sign_body s hedged q_s cm ;; ret answer) empty_heap = distr.dnull).
+
+Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_ud_check_null :
+  forall (s : nat) (V : slh_view_filter) (candidate : slh_message × slh_signature)
+    (answer : bool),
+  Pr_code (slh_ud_check s V candidate ;; ret answer) empty_heap = distr.dnull).
+
 From Shrincs.internal.ssprove.lib Require Import guard.dspr.
 
 Check (@Shrincs.internal.ssprove.lib.guard.dspr.dspr_query_common :
