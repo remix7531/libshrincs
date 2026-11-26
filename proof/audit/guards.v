@@ -3670,3 +3670,74 @@ Check (@Shrincs.internal.ssprove.shrincs.guard.router_stateless.shrincs_stateles
     (resolve (shrincs_R_stateless hedged q_s q_h)
       (mkopsig path_rom.HASH fxmss_sf_hash_input ('option (bytes 32))) x) G) h =
     Pr_code fail h).
+
+From Shrincs.internal.ssprove.lib Require Import guard.itsr.
+From Shrincs.internal.ssprove.slh Require Import fors.leaf fors.itsr
+  guard.fors_leaf guard.fors.
+
+Module Itsr_pins.
+Import PackageNotation Shrincs.games.itsr.
+
+Check (Shrincs.internal.ssprove.lib.guard.itsr.itsr_query_bit_free :
+  forall (F : khf) (E : ordType) (g : kh_K F -> kh_M F -> {fset E}) (q : nat)
+    (m : kh_M F) (n : nat) (answer : bool),
+  AdvOf (Shrincs.games.itsr.ITSR_game F E g q)
+    (guard_calls (IQUERY, (kh_M F, kh_K F)) m n answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.lib.guard.itsr.itsr_check_twice_abort :
+  forall (F : khf) (E : ordType) (g : kh_K F -> kh_M F -> {fset E}) (q : nat)
+    (x : kh_K F × kh_M F) (answer : bool),
+  AdvOf (Shrincs.games.itsr.ITSR_game F E g q)
+    (guard_calls (ICHECK, (kh_K F × kh_M F, 'bool)) x 2 answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.lib.guard.itsr.itsr_query_after_check_abort :
+  forall (F : khf) (E : ordType) (g : kh_K F -> kh_M F -> {fset E}) (q : nat)
+    (x : kh_K F × kh_M F) (m : kh_M F) (answer : bool),
+  AdvOf (Shrincs.games.itsr.ITSR_game F E g q)
+    (guard_then (ICHECK, (kh_K F × kh_M F, 'bool)) x
+      (IQUERY, (kh_M F, kh_K F)) m erefl answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.lib.guard.itsr.itsr_query_done_abort :
+  forall (F : khf) (E : ordType) (g : kh_K F -> kh_M F -> {fset E}) (q : nat)
+    (b : bool) (m : kh_M F) (h : heap),
+  get_heap h (itsr_done_loc) = true ->
+  Pr_code (resolve (Shrincs.games.itsr.ITSR_game F E g q b)
+    (IQUERY, (kh_M F, kh_K F)) m) h = Pr_code fail h).
+
+Check (Shrincs.internal.ssprove.lib.guard.itsr.itsr_query_budget_abort :
+  forall (F : khf) (E : ordType) (g : kh_K F -> kh_M F -> {fset E}) (q : nat)
+    (b : bool) (m : kh_M F) (h : heap),
+  get_heap h (itsr_done_loc) = false ->
+  (q <= get_heap h (itsr_count_loc))%N ->
+  Pr_code (resolve (Shrincs.games.itsr.ITSR_game F E g q b)
+    (IQUERY, (kh_M F, kh_K F)) m) h = Pr_code fail h).
+
+Check (Shrincs.internal.ssprove.lib.guard.itsr.itsr_check_done_abort :
+  forall (F : khf) (E : ordType) (g : kh_K F -> kh_M F -> {fset E}) (q : nat)
+    (b : bool) (x : kh_K F × kh_M F) (h : heap),
+  get_heap h (itsr_done_loc) = true ->
+  Pr_code (resolve (Shrincs.games.itsr.ITSR_game F E g q b)
+    (ICHECK, (kh_K F × kh_M F, 'bool)) x) h = Pr_code fail h).
+
+(* The concrete instance. *)
+Check (Shrincs.internal.ssprove.slh.guard.fors.shrincs_itsr_check_twice_abort :
+  forall (q : nat) (x : kh_K shrincs_itsr_khf × kh_M shrincs_itsr_khf)
+    (answer : bool),
+  AdvOf (Shrincs.schemes.shrincs_itsr_game q)
+    (guard_calls (ICHECK,
+      (kh_K shrincs_itsr_khf × kh_M shrincs_itsr_khf, 'bool)) x 2 answer) = 0%R).
+
+End Itsr_pins.
+
+Module Fors_pins.
+Check (Shrincs.internal.ssprove.slh.guard.fors_leaf.fors_leaf_common_sampler :
+  forall (P : fors_leaf.interface) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.slh.fors.leaf.fors_leaf.G_fors_leaf P)
+    (guard_calls RUN tt 1 answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.slh.guard.fors.fors_itsr_common_sampler :
+  forall (P : fors_itsr.interface) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.slh.fors.itsr.fors_itsr.G_fors_itsr P)
+    (guard_calls RUN tt 1 answer) = 0%R).
+
+End Fors_pins.

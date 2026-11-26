@@ -485,3 +485,36 @@ Definition shrincs_forger (hedged : bool) (LA : Locations)
     (vc : ValidCode LA
       (path_rom.I_EUCMA_prefix (shrincs_rom_scheme hedged)) c) :=
   path_rom.canonical_forger (shrincs_rom_scheme hedged) LA c vc.
+
+(* ------------------------------------------------------------------ *)
+(** ** ITSR for the stateless message hash *)
+
+(** The stateless message hash as a keyed hash. The key is the randomizer R.
+    A message is (PK.seed, (PK.root, M)) with M the framed context and
+    message, so coverage cannot be borrowed across unrelated public keys. *)
+Definition shrincs_itsr_khf : khf := {|
+  kh_K := bytes 16;
+  kh_M := bytes 16 × (bytes 16 × 'list ('word U8));
+  kh_N := bytes 32;
+  kh_eval := fun R m => H_msg_sl R m.1 m.2.1 m.2.2;
+  kh_dK := dBytes 16; kh_dN := dBytes 32 |}.
+
+(* One entry per FORS tree: the public context, the hypertree leaf coordinate
+   tree_index * 512 + leaf_index, the tree number and its selected 13-bit
+   digit. *)
+Definition shrincs_itsr_entry : choice_type :=
+  bytes 16 × bytes 16 × 'nat × 'nat × 'nat.
+
+(** The entry tuple is (PK.seed, PK.root, I, j, J_j) for the ten FORS trees j
+    of the digest of R and the message. *)
+Definition shrincs_itsr_g (R : bytes 16)
+    (m : bytes 16 × (bytes 16 × 'list ('word U8))) :
+    {fset shrincs_itsr_entry} :=
+  let: (md, tree, leaf) := slh_dsa_digest_message R m.1 m.2.1 m.2.2 in
+  let I := (Z.to_nat (wunsigned tree) * 512 + Z.to_nat (wunsigned leaf))%nat in
+  fset [seq (m.1, m.2.1, I, j, nth 0%nat (base_2b md 13 10) j)
+    | j <- iota 0 10].
+
+Definition shrincs_itsr_game (q : nat) :=
+  itsr.ITSR_game shrincs_itsr_khf shrincs_itsr_entry
+    shrincs_itsr_g q.

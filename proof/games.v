@@ -1154,3 +1154,74 @@ Defined.
 
 End Experiment.
 End path_rom.
+
+(** Interleaved target-subset resilience (ITSR) of a keyed hash. A new public
+   game is needed because no existing game expresses subset coverage of
+   random-key digests. The stateless message hash enters the proof through
+   this standard-model notion, not as a random oracle, and the game has no
+   evaluation oracle or query counter for it.
+   The data are a keyed hash, an entry type, a map g from a key and a message
+   to a set of entries, and a budget q. IQUERY samples a fresh key, logs it
+   with the message and returns it, at most q times. ICHECK is terminal. It
+   wins with a candidate that is new and whose entries all lie in the union
+   of the logged entry sets. Both oracles do every aborting read and flag
+   update before the real or ideal bit, which only gates the final answer.
+   Independent keys may collide, so there is no uniqueness requirement. *)
+Module itsr.
+
+Import PackageNotation.
+#[local] Close Scope Z_scope.
+#[local] Open Scope package_scope.
+#[local] Open Scope sep_scope.
+
+Section ITSRGame.
+Context (F : khf) (E : ordType) (g : kh_K F -> kh_M F -> {fset E})
+        (q : nat).
+
+Definition IQUERY : nat := 3250.
+Definition ICHECK : nat := 3251.
+
+Definition itsr_log_loc := mkloc 3250 ([::] : seq (kh_K F × kh_M F)).
+Definition itsr_count_loc := mkloc 3251 (0 : nat).
+Definition itsr_done_loc := mkloc 3252 (false : bool).
+
+Definition I_ITSR :=
+  [interface
+    [ IQUERY ] : { kh_M F ~> kh_K F } ;
+    [ ICHECK ] : { kh_K F × kh_M F ~> 'bool }
+  ].
+
+(* The candidate wins when it is new and its entry set lies in the union of
+   the logged entry sets. *)
+Definition itsr_win (log : seq (kh_K F × kh_M F))
+    (candidate : kh_K F × kh_M F) : bool :=
+  (candidate \notin log) &&
+  fsubset (g candidate.1 candidate.2)
+    (\bigcup_(km <- log) g km.1 km.2)%fset.
+
+(* Both oracles abort on the same conditions in both branches. The bit only
+   gates the final answer. *)
+Definition ITSR_game (b : bool) : game I_ITSR :=
+  [package [fmap itsr_log_loc ; itsr_count_loc ; itsr_done_loc ] ;
+    [ IQUERY ] : { kh_M F ~> kh_K F } (m) {
+      done ← get itsr_done_loc ;;
+      #assert ~~ done ;;
+      count ← get itsr_count_loc ;;
+      #assert (count < q)%N ;;
+      #put itsr_count_loc := count.+1 ;;
+      k ← kh_dK F ;;
+      log ← get itsr_log_loc ;;
+      #put itsr_log_loc := rcons log (k, m) ;;
+      ret k
+    } ;
+    [ ICHECK ] : { kh_K F × kh_M F ~> 'bool } (candidate) {
+      done ← get itsr_done_loc ;;
+      #assert ~~ done ;;
+      #put itsr_done_loc := true ;;
+      log ← get itsr_log_loc ;;
+      ret (b && itsr_win log candidate)
+    }
+  ].
+
+End ITSRGame.
+End itsr.
