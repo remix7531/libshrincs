@@ -3791,7 +3791,7 @@ Check (@Shrincs.internal.ssprove.slh.guard.hypertree.slh_filtered_check_no_setup
     (guard_calls (slh_CHECK, ((slh_message × slh_signature), 'bool))
       candidate 1 answer) = 0%R).
 
-From Shrincs.internal.ssprove.slh Require Import ud.games guard.ud.
+From Shrincs.internal.ssprove.slh Require Import ud.games ud.gen_ideal guard.ud.
 
 Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_ud_sign_no_setup :
   forall (hedged : bool) (q_s : nat) (sv : bool -> nat) (V : slh_view_filter)
@@ -3805,6 +3805,11 @@ Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_ud_check_no_setup :
   AdvOf (fun b : bool => Shrincs.internal.ssprove.slh.ud.games.slh_ud_game hedged q_s (sv b) V)
     (guard_calls (slh_CHECK, ((slh_message × slh_signature), 'bool))
       candidate 1 answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_ud_batch_gen_twice :
+  forall (s : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.slh.ud.gen_ideal.ud_G s)
+    (guard_calls (batch_gen, ('unit, batch_output shrincs_thf)) tt 2 answer) = 0%R).
 
 Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_ud_sign_null :
   forall (s : nat) (hedged : bool) (q_s : nat) (cm : slh_message) (answer : bool),

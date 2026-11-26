@@ -14,7 +14,7 @@ From Shrincs.internal.ssprove.lib Require Import prelude guard.common
   toolkit.denotational_rules guard.static_batch games.static_batch.
 From Shrincs Require Import spec games schemes.
 From Shrincs.internal.ssprove.slh Require Import params bridge.model
-  bridge.table games ud.model ud.games ud.resolve sampling.filter.
+  bridge.table games ud.model ud.games ud.resolve ud.gen_ideal sampling.filter.
 From mathcomp.experimental_reals Require Import distr.
 
 Import PackageNotation.
@@ -79,3 +79,9 @@ exact: (eq_trans
       (esym (f_equal (fun c => Pr_code (c ;; ret answer) empty_heap)
         (slh_ud_game_check hedged q_s (sv false) V candidate)))))).
 Qed.
+
+Lemma slh_ud_batch_gen_twice (s : nat) (answer : bool) :
+  AdvOf (ud_G s)
+    (guard_calls (batch_gen, ('unit, batch_output shrincs_thf)) tt 2 answer)
+  = 0%R.
+Proof. Local Opaque ud_G. exact: batch_ud_gen_twice. Qed.
