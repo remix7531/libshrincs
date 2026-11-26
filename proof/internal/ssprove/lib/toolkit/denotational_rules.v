@@ -30,3 +30,18 @@ elim: hc => /=.
   rewrite !Pr_code_sample.
   exact: eq_dlet ih.
 Qed.
+
+Lemma Pr_code_bind_null {A B : choiceType} (c : raw_code A)
+    (F : A -> raw_code B) (h : heap) :
+  (forall y h', Pr_code (F y) h' = dnull) ->
+  Pr_code (bind c F) h = dnull.
+Proof.
+move=> H.
+rewrite Pr_code_bind.
+have -> : (fun y : A * heap => Pr_code (F y.1) y.2) = fun _ => dnull.
+{ by apply: boolp.funext => y; exact: H. }
+apply: SubDistr.distr_ext => z.
+rewrite distr.dletC dnullE.
+by rewrite GRing.mulr0.
+Qed.
+

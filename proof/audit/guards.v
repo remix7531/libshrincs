@@ -420,6 +420,19 @@ Check (Shrincs.internal.ssprove.lib.guard.static_batch.batch_pre_check_no_setup 
   AdvOf (Shrincs.internal.ssprove.lib.games.static_pre_batch.G_batch_pre T target_class p pin ts)
     (guard_calls (batch_check, ('nat × th_M T, 'bool)) x 1 answer) = 0%R).
 
+Check (Shrincs.internal.ssprove.lib.guard.static_batch.batch_ud_gen_twice_null :
+  forall (T : thf) (target_class : th_T T -> bool) (p : nat)
+  (pin : th_T T × th_M T) (ts : seq (option (th_T T))) (b answer : bool),
+  Pr_code (code_link (guard_repeat (batch_gen, ('unit, batch_output T)) tt 2 answer)
+    (Shrincs.internal.ssprove.lib.games.static_batch.G_batch_ud T target_class p pin ts b))
+    empty_heap = distr.dnull).
+
+Check (Shrincs.internal.ssprove.lib.guard.static_batch.batch_ud_gen_twice :
+  forall (T : thf) (target_class : th_T T -> bool) (p : nat)
+  (pin : th_T T × th_M T) (ts : seq (option (th_T T))) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.lib.games.static_batch.G_batch_ud T target_class p pin ts)
+    (guard_calls (batch_gen, ('unit, batch_output T)) tt 2 answer) = 0%R).
+
 End Static_batch_pins.
 
 Module Grinding_pins.
