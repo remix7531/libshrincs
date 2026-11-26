@@ -551,6 +551,26 @@ Definition shrincs_itsr_game (q : nat) :=
   itsr.ITSR_game shrincs_itsr_khf shrincs_itsr_entry
     shrincs_itsr_g q.
 
+(* ------------------------------------------------------------------ *)
+(** ** DSPR at the FORS leaf class *)
+
+(** The signed second-preimage game at the FORS leaf class. A hidden
+    sixteen-byte FORS secret is committed at a leaf tweak, encoded as the
+    hash message by [tval], and the terminal check asks whether the committed
+    leaf image has a second preimage. No existing public game states the
+    decisional second-preimage gap that the static OpenPRE argument needs:
+    SM-TCR and SM-PRE do not express the one-sided baseline. All guards and
+    the target check precede the bit, as for every static-class game. *)
 (** The number of WOTS keys of the virtual hypertree, summed over its five
     layers. *)
 Definition slh_wots_count : nat := 2 ^ 45 + 2 ^ 36 + 2 ^ 27 + 2 ^ 18 + 2 ^ 9.
+
+(** The number of FORS secrets of the virtual hypertree: two to the 45
+    instances, ten trees each, two to the 13 leaves per tree. *)
+Definition slh_fors_secret_count : nat := 2 ^ 45 * 10 * 2 ^ 13.
+
+Definition shrincs_fors_dspr_encode (x : dspr.node) : th_M shrincs_thf :=
+  tval x.
+
+Definition shrincs_fors_dspr_game (p : nat) :=
+  dspr.DSPR_game shrincs_thf shrincs_fors_dspr_encode slh_fors_leaf_class p.
