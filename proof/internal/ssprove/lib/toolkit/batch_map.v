@@ -51,3 +51,15 @@ by congr (bind (query_list xs) _).
 Qed.
 
 End BatchMap.
+
+Lemma query_list_link (X : Type) (Y : choice_type)
+    (query : X -> raw_code Y) (xs : seq X) (P : raw_package) :
+  code_link (query_list query xs) P =
+    query_list (fun x => code_link (query x) P) xs.
+Proof.
+elim: xs => [|x xs ih] /=; first reflexivity.
+rewrite !code_link_bind.
+apply: bind_cong; first reflexivity.
+apply: functional_extensionality => y.
+by rewrite code_link_bind ih.
+Qed.

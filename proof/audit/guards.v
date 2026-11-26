@@ -3774,3 +3774,57 @@ Check (@Shrincs.internal.ssprove.lib.guard.dspr.dspr_check_no_setup :
   AdvOf (Shrincs.games.dspr.DSPR_game
     T encode target_class p)
     (guard_calls (dspr.DCHECK, ('nat × 'bool, 'bool)) x 1 answer) = 0%R).
+
+From Shrincs.internal.ssprove.lib Require Import guard.open_pre.
+
+Check (@Shrincs.internal.ssprove.lib.guard.open_pre.open_pre_query_common :
+  forall (T : thf) (encode : dspr.node -> th_M T)
+    (target_class : th_T T -> bool) (p : nat) (ts : seq (th_T T))
+    (n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.G_open_pre
+    T encode target_class p ts)
+    (guard_calls (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.OQUERY, ('unit, 'list (th_N T))) tt n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.open_pre.open_pre_reveal_common :
+  forall (T : thf) (encode : dspr.node -> th_M T)
+    (target_class : th_T T -> bool) (p : nat) (ts : seq (th_T T))
+    (n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.G_open_pre
+    T encode target_class p ts)
+    (guard_calls (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.OREVEAL, ('unit, th_PP T)) tt n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.open_pre.open_pre_open_common :
+  forall (T : thf) (encode : dspr.node -> th_M T)
+    (target_class : th_T T -> bool) (p : nat) (ts : seq (th_T T))
+    (j n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.G_open_pre
+    T encode target_class p ts)
+    (guard_calls (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.OOPEN, ('nat, dspr.node)) j n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.open_pre.open_pre_eval_common :
+  forall (T : thf) (encode : dspr.node -> th_M T)
+    (target_class : th_T T -> bool) (p : nat) (ts : seq (th_T T))
+    (x : th_T T × th_M T) (n : nat) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.G_open_pre
+    T encode target_class p ts)
+    (guard_calls (EVAL, (th_T T × th_M T, th_N T)) x n answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.open_pre.open_pre_check_no_setup :
+  forall (T : thf) (encode : dspr.node -> th_M T)
+    (target_class : th_T T -> bool) (p : nat) (ts : seq (th_T T))
+    (x : 'nat × dspr.node) (answer : bool),
+  AdvOf (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.G_open_pre
+    T encode target_class p ts)
+    (guard_calls (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.OCHECK, ('nat × dspr.node, 'bool)) x 1 answer) = 0%R).
+
+Check (@Shrincs.internal.ssprove.lib.guard.open_pre.open_pre_check_opened :
+  forall (T : thf) (encode : dspr.node -> th_M T) (ts : seq (th_T T))
+    (b : bool) (candidate : 'nat × dspr.node) (h : heap),
+  candidate.1 \in get_heap h Shrincs.internal.ssprove.lib.games.open_pre.open_pre.opened_loc ->
+  Pr_code (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.check_body T encode ts b candidate) h = Pr_code fail h).
+
+Check (@Shrincs.internal.ssprove.lib.guard.open_pre.open_pre_check_done :
+  forall (T : thf) (encode : dspr.node -> th_M T) (ts : seq (th_T T))
+    (b : bool) (candidate : 'nat × dspr.node) (h : heap),
+  get_heap h Shrincs.internal.ssprove.lib.games.open_pre.open_pre.done_loc = true ->
+  Pr_code (Shrincs.internal.ssprove.lib.games.open_pre.open_pre.check_body T encode ts b candidate) h = Pr_code fail h).
