@@ -191,6 +191,14 @@ Definition fxmss_partner (t : tweak) : tweak :=
 Definition fxmss_tcrx_game (p : nat) :=
   tcrx.TCRX_game shrincs_thf fxmss_paired_class fxmss_partner p.
 
+(* The stateless FORS target classes. A leaf is the tag-3 address with a
+   zero tree-height field and the root-list compression is tag 4. *)
+Definition slh_fors_leaf_class (t : tweak) : bool :=
+  (t.1.1.1.2 == SL_FORS_TREE) && (t.1.2 == uint U32 0).
+
+Definition slh_fors_roots_class (t : tweak) : bool :=
+  t.1.1.1.2 == SL_FORS_ROOTS.
+
 (* The stateless WOTS and hypertree target classes: WOTS+TW chain hashes are
    tag 0, the public-key compression tag 1, and the hypertree node hash is
    tag 2 or an inner FORS node (tag 3 with a positive tree-height field). *)
