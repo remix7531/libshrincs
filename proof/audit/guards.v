@@ -3675,6 +3675,8 @@ From Shrincs.internal.ssprove.lib Require Import guard.itsr.
 From Shrincs.internal.ssprove.slh Require Import fors.leaf fors.itsr
   guard.fors_leaf guard.fors.
 
+From Shrincs.internal.ssprove.slh Require Import fors.cover guard.cover.
+
 Module Itsr_pins.
 Import PackageNotation Shrincs.games.itsr.
 
@@ -3741,6 +3743,37 @@ Check (Shrincs.internal.ssprove.slh.guard.fors.fors_itsr_common_sampler :
     (guard_calls RUN tt 1 answer) = 0%R).
 
 End Fors_pins.
+
+Module Cover_pins.
+
+Check (Shrincs.internal.ssprove.slh.guard.cover.slh_cover_sign_no_key :
+  forall (acc : slh_acc_fn) (hedged : bool) (q_s : nat) (cm : slh_message)
+    (answer : bool),
+  AdvOf (fun b : bool => Shrincs.internal.ssprove.slh.fors.cover.slh_cover_game
+    acc hedged q_s (fun a w : bool => a && (b && w)))
+    (guard_calls (slh_SIGN, (slh_message, 'option slh_signature)) cm 1
+      answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.slh.guard.cover.slh_cover_check_no_key :
+  forall (acc : slh_acc_fn) (hedged : bool) (q_s : nat)
+    (x : slh_message × slh_signature) (answer : bool),
+  AdvOf (fun b : bool => Shrincs.internal.ssprove.slh.fors.cover.slh_cover_game
+    acc hedged q_s (fun a w : bool => a && (b && w)))
+    (guard_calls (slh_CHECK, (slh_message × slh_signature, 'bool)) x 1
+      answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.slh.guard.cover.slh_cover_check_done_abort :
+  forall (acc : slh_acc_fn) (hedged : bool) (q_s : nat) (b : bool)
+    (x : slh_message × slh_signature) (h : heap),
+  get_heap h slh_state_loc <> None ->
+  get_heap h slh_done_loc = true ->
+  Pr_code (resolve
+    (Shrincs.internal.ssprove.slh.fors.cover.slh_cover_game acc hedged q_s
+      (fun a w : bool => a && (b && w)))
+    (slh_CHECK, (slh_message × slh_signature, 'bool)) x) h =
+  Pr_code fail h).
+
+End Cover_pins.
 
 From Shrincs.internal.ssprove.slh Require Import params bridge.model.
 From Shrincs.internal.ssprove.slh.sampling Require Import filter.
@@ -3859,6 +3892,37 @@ Check (@Shrincs.internal.ssprove.slh.guard.ud.slh_filtered_check_null :
   forall (K : slh_filter) (candidate : slh_message * slh_signature) (answer : bool),
   Pr_code (slh_filtered_check K candidate ;; ret answer) empty_heap = distr.dnull).
 
+Module Acc_pins.
+
+From Shrincs.internal.ssprove.slh Require Import fors.cover fors.cover_ideal.
+
+Check (Shrincs.internal.ssprove.slh.guard.cover.slh_acc_sign_no_key :
+  forall (acc : bool -> slh_acc_fn) (hedged : bool) (q_s : nat)
+    (cm : slh_message) (answer : bool),
+  AdvOf (fun b : bool => Shrincs.internal.ssprove.slh.fors.cover_ideal.slh_acc_game
+    (acc b) hedged q_s)
+    (guard_calls (slh_SIGN, (slh_message, 'option slh_signature)) cm 1
+      answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.slh.guard.cover.slh_acc_check_no_key :
+  forall (acc : bool -> slh_acc_fn) (hedged : bool) (q_s : nat)
+    (x : slh_message × slh_signature) (answer : bool),
+  AdvOf (fun b : bool => Shrincs.internal.ssprove.slh.fors.cover_ideal.slh_acc_game
+    (acc b) hedged q_s)
+    (guard_calls (slh_CHECK, (slh_message × slh_signature, 'bool)) x 1
+      answer) = 0%R).
+
+Check (Shrincs.internal.ssprove.slh.guard.cover.slh_acc_check_done_abort :
+  forall (acc : slh_acc_fn) (hedged : bool) (q_s : nat)
+    (x : slh_message × slh_signature) (h : heap),
+  get_heap h slh_state_loc <> None ->
+  get_heap h slh_done_loc = true ->
+  Pr_code (resolve
+    (Shrincs.internal.ssprove.slh.fors.cover_ideal.slh_acc_game acc hedged q_s)
+    (slh_CHECK, (slh_message × slh_signature, 'bool)) x) h =
+  Pr_code fail h).
+
+End Acc_pins.
 From Shrincs.internal.ssprove.lib Require Import guard.dspr.
 
 Check (@Shrincs.internal.ssprove.lib.guard.dspr.dspr_query_common :
